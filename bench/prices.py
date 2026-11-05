@@ -83,16 +83,15 @@ MODELS: dict[str, dict] = {
     "gpt-6.1-terra": {
         "provider": "openai",
         "hero": False,
-        # Named for the roster by Preston 2026-11-05. No verified price
-        # was on record when this table was written, so the price is
-        # null and any run records cost as null until a primary-source
-        # price is read and entered here.
-        "input_per_1m": None,
-        "cached_input_per_1m": None,
-        "output_per_1m": None,
-        "source": None,
-        "read_date": None,
-        "status": "price-unverified",
+        # Named for the roster by Preston 2026-11-05. Price verified
+        # 2026-11-05 from the OpenAI pricing page and recorded in the
+        # lab sweep record, where its seven cells total $0.005176.
+        "input_per_1m": Decimal("1.00"),
+        "cached_input_per_1m": Decimal("0.05"),
+        "output_per_1m": Decimal("5.00"),
+        "source": "https://developers.openai.com/api/docs/pricing",
+        "read_date": READ_DATE,
+        "status": "priced",
     },
     "qwen-3.8-27b": {
         "provider": "qwen",

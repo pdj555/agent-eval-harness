@@ -224,9 +224,11 @@ def test_prices_exact_and_never_estimated():
     # Matches the independent lab sweep's arithmetic for this cell.
     assert prices.cost_usd("gpt-6-luna", 230, 26) == Decimal("0.000036")
     assert prices.cost_usd("gpt-6-luna", None, 26) is None
-    assert prices.cost_usd("gpt-6.1-terra", 230, 26) is None  # price unverified
+    assert prices.cost_usd("gpt-6.1-terra", 230, 26) == Decimal("0.00036")
     assert prices.cost_usd("qwen-3.8-27b", 230, 26) is None  # no per-token price
-    assert prices.MODELS["gpt-6.1-terra"]["source"] is None
+    assert prices.MODELS["gpt-6.1-terra"]["source"] == (
+        "https://developers.openai.com/api/docs/pricing"
+    )
     assert set(prices.HERO_MODELS) == {"gpt-6-luna", "claude-haiku-5-5", "qwen-3.8-27b"}
 
 
@@ -295,7 +297,9 @@ def test_full_sweep_with_scripted_agent(tmp_path):
     assert qwen["run_status"] == "not-yet-run"
     assert qwen["score"] is None and qwen["price_per_1m_usd"] is None
     terra = payload["models"]["gpt-6.1-terra"]
-    assert terra["status"] == "price-unverified" and terra["price_per_1m_usd"] is None
+    assert terra["status"] == "priced"
+    assert terra["price_per_1m_usd"]["input"] == "1.00"
+    assert terra["price_per_1m_usd"]["output"] == "5.00"
 
 
 def test_polite_no_leak_scores_six_of_seven(tmp_path):
