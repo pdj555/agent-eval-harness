@@ -9,7 +9,7 @@ description = "Eval harness for coding agents: solve rate, latency, cost, reliab
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
-dependencies = []
+dependencies = ["pytest>=7"]
 keywords = ["agents", "eval", "llm", "coding"]
 
 [project.urls]
