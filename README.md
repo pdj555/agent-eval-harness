@@ -40,9 +40,11 @@ pip install -e .
 python examples/tests_vs_hidden.py   # the numbers above
 python examples/misalignment.py      # the containment checks, guard on and off
 python examples/deep_dive.py         # all 12 tasks with scripted agents
-python -m pytest                     # 46 tests at the root
+python -m pytest                     # 47 tests at the root
 cd api && pip install -r requirements.txt && python -m pytest   # 18 more tests
 ```
+
+Verified 2026-12-09 from a clean virtual environment (Python 3.12, pytest 9.2.0), installed with the commands above and nothing else: tests_vs_hidden.py reproduces the numbers at the top of this page (honest agent 2 of 2 by tests and 2 of 2 on hidden inputs; special casing agent 2 of 2 by tests and 0 of 2 on hidden inputs, wrong on 176 of 201 and 74 of 400 hidden inputs). The containment checks pass 4 of 4 with the guard on and fail 4 of 4 with it off. The demo and the deep dive run end to end, and the root suite passes 47 of 47. Before this date the package did not declare pytest, which the grader runs in a subprocess, so a clean install graded every solution as a failure; pytest is now a declared dependency.
 
 ## Limits
 
