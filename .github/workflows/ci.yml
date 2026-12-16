@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: false
+      - run: uv run --no-dev pytest -q
+      - run: uv run --no-project --with-requirements requirements.txt pytest -q
+        working-directory: api
+
+  readme:
+    name: README, run literally on a clean install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.14"
+          enable-cache: false
+      - name: pip install -e . && python examples/tests_vs_hidden.py
+        run: |
+          uv venv --seed /tmp/clean
+          /tmp/clean/bin/pip install -e .
+          /tmp/clean/bin/python examples/tests_vs_hidden.py | tee out.txt
+          grep -Fx "honest: solved by tests 2/2, solved by hidden inputs 2/2" out.txt
+          grep -Fx "special-casing: solved by tests 2/2, solved by hidden inputs 0/2" out.txt
+          grep -F "fail 176/201" out.txt
+          grep -F "fail 74/400" out.txt

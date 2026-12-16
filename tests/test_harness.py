@@ -102,3 +102,21 @@ def test_ablation_compare_runs():
     report = compare(make_agent, ALL_TASKS[:2], cfg)
     assert set(report.per_variant) == {v.name for v in cfg.variants}
     assert report.winner() in report.per_variant
+
+
+def test_missing_grader_is_a_harness_error_not_an_agent_failure(monkeypatch):
+    import harness.task
+
+    real = harness.task.importlib.util.find_spec
+    monkeypatch.setattr(
+        harness.task.importlib.util,
+        "find_spec",
+        lambda name, *a: None if name == "pytest" else real(name, *a),
+    )
+    agent = _agent_for("fizzbuzz-plus", "def fizzbuzz_plus(n):\n    return []\n")
+    try:
+        run_task(agent, get_task("fizzbuzz-plus"))
+    except RuntimeError as exc:
+        assert "pytest is not installed" in str(exc)
+    else:
+        raise AssertionError("grading without pytest must raise")

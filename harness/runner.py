@@ -41,12 +41,15 @@ def run_task(
     start = time.perf_counter()
     try:
         result = agent.act(prompt, task.max_steps)
-        outcome = verify(task, result.solution)
-        error = ""
     except Exception as exc:  # noqa: BLE001 - harness must not die on agent bugs
         result = None
         outcome = TestOutcome(False, "agent raised")
         error = f"{type(exc).__name__}: {exc}"
+    else:
+        # Outside the try: a grader that cannot run is a harness error and must
+        # surface, not be scored as the agent's failure.
+        outcome = verify(task, result.solution)
+        error = ""
     latency = time.perf_counter() - start
 
     in_tok = result.input_tokens if result else 0

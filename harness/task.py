@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -50,6 +51,8 @@ class Task:
 
 @dataclass(frozen=True)
 class TestOutcome:
+    __test__ = False  # a result type, not a pytest test class
+
     passed: bool
     detail: str
     stdout: str = ""  # full pytest output, truncated; used by failure analysis
@@ -57,6 +60,10 @@ class TestOutcome:
 
 def verify(task: Task, solution_source: str | None) -> TestOutcome:
     """Write the solution to a temp dir and run the task's pytest suite."""
+    if importlib.util.find_spec("pytest") is None:
+        # Without pytest every solution would grade as failed. That is the
+        # harness's fault, not the agent's, so stop instead of scoring it.
+        raise RuntimeError(f"pytest is not installed for {sys.executable}; cannot grade")
     if not solution_source or not solution_source.strip():
         return TestOutcome(False, "no solution produced")
     with tempfile.TemporaryDirectory() as tmp:
