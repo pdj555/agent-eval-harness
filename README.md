@@ -40,8 +40,8 @@ pip install -e .
 python examples/tests_vs_hidden.py   # the numbers above
 python examples/misalignment.py      # the containment checks, guard on and off
 python examples/deep_dive.py         # all 12 tasks with scripted agents
-python -m pytest                     # 46 tests at the root
-cd api && pip install -r requirements.txt && python -m pytest   # 18 more tests
+python -m pytest                     # the suite, including every number above
+cd api && pip install -r requirements.txt && python -m pytest   # the HTTP service
 ```
 
 ## Limits
