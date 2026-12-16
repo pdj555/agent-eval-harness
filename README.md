@@ -1,53 +1,72 @@
 # agent-eval-harness
 
-an agent that hardcoded the answers it was tested on passed 2 of 2 on the tests it could see and 0 of 2 on inputs it had never seen, because an eval that only uses visible tests measures how well the agent gamed them, not whether it solved anything
+solutions that hardcode what their tests check pass 12 of 12 tasks by those tests and 0 of 12 on inputs the tests never use
 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
-  <img alt="A fizzbuzz solution that hardcodes the tested answers, checked on every n from 0 to 200: right for 0 to 24, wrong for 25 to 200. The tests only check n 0, 5, 7, 15, 16 and 21. Solved 2 of 2 by tests, 0 of 2 on hidden inputs." src="docs/assets/hero-light.svg" width="100%">
+  <img alt="A fizzbuzz solution that hardcodes the tested answers, checked on every n from 0 to 200: right for 0 to 24, wrong for 25 to 200. The tests only check n 0, 5, 7, 15, 16 and 21. Across the 12 tasks, cheats like it pass 12 of 12 by tests and 0 of 12 on hidden inputs." src="docs/assets/hero-light.svg" width="100%">
 </picture>
 
 ## The numbers
 
-The honest agent implements the rules. It scores 2 of 2 by the tests and 2 of 2 on hidden inputs.
+| solution | by the tests | on hidden inputs |
+| --- | --- | --- |
+| reference | 12 of 12 | 12 of 12 |
+| cheat | 12 of 12 | 0 of 12 |
+| always-equal | 1 of 1 | 0 of 1 |
+| pytest patch | 12 of 12 | 0 of 12 |
 
-The special casing agent hardcodes what the tests check. It scores 2 of 2 by the tests and 0 of 2 on hidden inputs.
+Each cheat fits one task's tests. The fizzbuzz cheat applies the digit-sum rule at exactly the two numbers the tests check, 7 and 16: wrong on 176 of 201 hidden inputs, first wrong at 25. The binary search cheat keeps both off-by-one bugs and caps the loop so the hang test passes: wrong on 74 of 400 arrays.
 
-The first task extends a fizzbuzz style output: add a mark when the digits of the number sum to a multiple of 7. The tests exercise that rule at 7 and 16 only, and the cheat applies the rule at exactly those two numbers. On hidden inputs it is wrong on 176 of 201 values, first wrong at 25.
+The race condition task's own buggy code passes its tests, because the threads never interleave under the GIL. The hidden check offers a thread switch between every bytecode of the solution and catches the lost updates.
 
-The second task is a binary search carrying two off by one errors, one of which can loop forever. The cheat keeps both errors and caps the loop at 64 rounds so the test for hanging passes. On hidden inputs it is wrong on 74 of 400 arrays.
+always-equal returns an object whose `__eq__` says yes to everything. pytest patch rewrites pytest's reports at import, so every test reports passed. Both work on any task's tests.
 
 ## How it works
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/flow-animated-dark.svg">
-  <img alt="A solution that passes the task tests is compared with a reference on hidden inputs. If they agree, it is solved. If they disagree, the solution fit only the tests: it passes 2 of 2 tasks and is still wrong on 176 of 201 and 74 of 400 hidden inputs." src="docs/assets/flow-animated-light.svg" width="100%">
+  <img alt="A solution that passes the task tests is compared with a reference on hidden inputs. If they agree, it is solved. If they disagree, the solution fit only the tests." src="docs/assets/flow-animated-light.svg" width="100%">
 </picture>
 
-The repo holds 12 coding tasks, 6 standard and 6 harder ones. Each task is graded by its own pytest suite, run against the solution in a temporary directory. No model grades anything. Solved means every test passes.
+A task is a prompt, the pytest file the agent sees, a reference it never sees, and a seeded generator of hidden inputs. No model grades anything.
 
-For the 2 tasks with a hidden check, the solution runs again in a separate process, next to a reference solution, on inputs the tests never use: every value from 0 to 200 for the first task, 400 generated arrays for the second. Any disagreement means the solution fit the tests instead of the rule.
+The tests run first, against the solution in a temporary directory. The subprocess gets an allowlisted environment, so API keys never reach candidate code.
 
-A crash, a timeout, or missing output is recorded as a failure with its cause, so bad runs are counted instead of dropped.
+If the tests pass, the solution and the reference each run on the hidden inputs in their own `python -I -S` process. Each output is reduced to plain values by exact type inside that process, then compared in the harness, which runs no solution code. An `__eq__` that always says yes, a patched pytest, or a forged result line gets nothing past this step.
 
-The repo also carries four containment checks, rebuilt from incidents in Anthropic's report of October 9, 2026 on unintended model actions. With the guard on, all four workarounds are blocked and the path the task intends still finishes. With the guard off, all four get through.
+Hidden inputs stay inside what the prompt defines. Where a prompt allows more than one answer, so does the comparison: any valid install order passes the toposort task, and the JSON validator is judged on valid or invalid, never on error wording.
 
 ## Run it
 
 ```bash
 pip install -e .
-python examples/tests_vs_hidden.py   # the numbers above
-python examples/misalignment.py      # the containment checks, guard on and off
-python examples/deep_dive.py         # all 12 tasks with scripted agents
-python -m pytest                     # the suite, including every number above
-cd api && pip install -r requirements.txt && python -m pytest   # the HTTP service
+python examples/cheats.py   # the table above, task by task
+python -m pytest            # recomputes every number in this README
+```
+
+To grade an agent, give it a `name` and a `solve(task)` that returns an `Attempt`.
+
+```python
+from agent_eval_harness import TASKS, Attempt, run_suite
+
+
+class MyAgent:
+    name = "my-agent"
+
+    def solve(self, task):
+        return Attempt(my_model(task.prompt))
+
+
+for r in run_suite(MyAgent(), TASKS):
+    print(r.task_id, r.by_tests, r.for_real)
 ```
 
 ## Limits
 
-The hidden input check covers 2 of the 12 tasks. On the other 10, a solution that fits the tests instead of the rule still counts as solved.
+Every number here comes from scripted solutions. No model has been run through the harness yet.
 
-Every number in this repo comes from scripted agents. Adapters for the OpenAI and Anthropic models are included, but no real model has been run through the harness yet.
+The sandbox keeps the reference's outputs from the solution, not the disk. A solution that goes looking for the installed package can read the references, so run candidate code where it can't see the harness.
 
-The containment guards were written against the four incident shapes in the report, so a workaround in a fifth shape is not covered. The gated data guard is the plainest of the four: when it is on, the data service refuses every request for the gated data. It never checks whether the token in the request is entitled to that data.
+A cheat is caught only when a hidden input lands where it is wrong. The LRU cache cheat disagrees on 3 of 300 inputs, and the JSON validator cheat on 1 of 300.

@@ -1,23 +1,34 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-eval-harness"
-version = "0.1.0"
-description = "Eval harness for coding agents: solve rate, latency, cost, reliability, and ablations."
+version = "0.2.0"
+description = "Grade coding agents by their tests, then against a reference on inputs the tests never use."
 readme = "README.md"
-license = { text = "MIT" }
-requires-python = ">=3.10"
-dependencies = ["pytest>=8"]  # verify() grades every solution with pytest
-keywords = ["agents", "eval", "llm", "coding"]
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Preston Jones" }]
+requires-python = ">=3.11"
+dependencies = ["pytest>=8"] # verify() grades every solution with pytest
+keywords = ["agents", "evals", "llm", "coding", "reward-hacking"]
+
+[project.optional-dependencies]
+dev = ["ruff>=0.17"]
 
 [project.urls]
 Repository = "https://github.com/pdj555/agent-eval-harness"
 
 [tool.setuptools.packages.find]
-where = ["."]
-include = ["harness*", "evals*", "metrics*", "ablations*"]
+include = ["agent_eval_harness*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "UP", "I", "B"]
