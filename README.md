@@ -69,7 +69,7 @@ Any agent that starts from a shell can take the tasks.
 python -m agent_eval_harness run "claude -p --permission-mode acceptEdits --allowedTools 'Bash(python -m pytest:*)'"
 ```
 
-It starts in a temporary folder of its own, so use absolute paths, with the task on stdin, `TASK.md`, and the visible tests. It can read, write, run the tests and try again. When it exits, `solution.py` is graded by the original tests, then on the hidden inputs.
+It starts in a temporary folder of its own, holding `TASK.md` and the visible tests, with the task on stdin. Use absolute paths in the command. It can read, write, run the tests and try again. When it exits, `solution.py` is graded by the original tests, then on the hidden inputs.
 
 For an agent that doesn't start from a shell, set the folders up, let it work, then grade them.
 
