@@ -3,8 +3,9 @@
 The simulation runs in the harness and drives this process one event at a time: a
 JSON line in, a JSON line out with what each server answered. This process never
 runs the solution. It forks a fresh child for every start of a server and kills it
-when the server crashes, so memory dies with it, and the child can't write files,
-so nothing but what it saved comes back. A server can only speak for itself.
+when the server crashes, so memory dies with it. A server can't write files, open
+sockets or start processes either, so it reaches the others only through `env`. That
+stops shortcuts, not an attack on the interpreter itself.
 """
 
 import gc
@@ -17,7 +18,30 @@ import sys
 
 FILENAME = "solution.py"
 IDLE = "[[], false, null]\n"  # most answers, so worth not building
-CPU = 20  # seconds one server may compute between two starts
+OUTSIDE = (
+    "ctypes",
+    "os.exec",
+    "os.fork",
+    "os.link",
+    "os.mkdir",
+    "os.posix_spawn",
+    "os.rename",
+    "os.symlink",
+    "os.system",
+)
+OUTSIDE += ("socket.", "subprocess.")
+WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT
+
+
+def _stay_inside(event, args):
+    """An audit hook: refuses anything that could leave a mark another server might read."""
+    if event == "open":
+        path, _, flags = args
+        refused = not isinstance(path, int) and flags & WRITES
+    else:
+        refused = event.startswith(OUTSIDE)
+    if refused:
+        raise PermissionError("a server can reach the others only through env")
 
 
 def _plain(value):
@@ -109,8 +133,12 @@ def main() -> None:
                 for fd in (0, 1, 2):  # the solution's prints go nowhere
                     os.dup2(quiet, fd)
                 resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
-                resource.setrlimit(resource.RLIMIT_CPU, (CPU, CPU))
-                serve(code, name, *args, os.fdopen(events), os.fdopen(answers, "w"))
+                files = os.fdopen(events), os.fdopen(answers, "w")
+                for made in ("mkfifo", "mknod"):  # these two raise no audit event
+                    if hasattr(os, made):
+                        delattr(os, made)
+                sys.addaudithook(_stay_inside)
+                serve(code, name, *args, *files)
             finally:
                 os._exit(1)
         os.close(events)
@@ -137,6 +165,8 @@ def main() -> None:
                 tell(name, line)
         stdout.writelines(servers[name][2].readline() or b"\n" for name in names)
         stdout.flush()
+    for name in list(servers):
+        stop(name)
 
 
 if __name__ == "__main__":

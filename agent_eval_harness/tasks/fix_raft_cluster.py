@@ -26,7 +26,7 @@ never fails. The real one is worse:
 - A server can crash at any moment, even halfway through handling a message. What it
   had already sent, saved, applied or acknowledged stands. Its memory is gone. It
   comes back, sometimes within a millisecond, as a new `Node` whose `env.saved` is the
-  last thing it saved. It can't write files.
+  last thing it saved. It can't write files, open sockets or start processes.
 
 Through all of that:
 

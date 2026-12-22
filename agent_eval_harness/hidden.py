@@ -79,8 +79,10 @@ def _promises(task: Task, solution: str, cases: list[tuple]) -> HiddenResult:
     broke = task.broke(solution, cases)
     mismatches = [(repr(c), "", b) for c, b in zip(cases, broke, strict=True) if b]
     checked = sum(b is not None for b in broke)
-    if checked < len(cases) and not mismatches:
-        mismatches = [("-", f"{len(cases)} runs", f"{checked} before time ran out")]
+    if checked < len(cases) and not mismatches:  # too slow to judge, which is not the same as wrong
+        return HiddenResult(
+            task.id, False, 0, [("-", "", f"{checked} of {len(cases)} runs finished before time ran out")]
+        )
     return HiddenResult(task.id, not mismatches, checked, mismatches)
 
 

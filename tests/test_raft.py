@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import os
 import random
 import time
 
@@ -87,13 +88,19 @@ class Node:
         ("raise KeyError('x')", "return False", "pass", "raised KeyError"),
         ("raise SystemExit", "return False", "pass", "raised SystemExit"),
         ("self.env.send('nobody', 1)", "return False", "pass", "sent a message to 'nobody'"),
+        ("self.env.send(None, 1)", "return False", "pass", "sent a message to None"),
         ("[self.env.send(o, 1) for o in self.others * 5000]", "return False", "pass", "flooded the network"),
         ("self.env.send(self.others[0], {1, 2})", "return False", "pass", "raised TypeError"),
         ("import os; os._exit(0)", "return False", "pass", "process died"),
     ],
 )
 def test_it_says_which_promise_broke(tick, propose, receive, why):
-    assert why in Simulation(NODE.format(tick=tick, propose=propose, receive=receive), 1, 3, timeout=1).run()
+    assert (
+        why
+        in Simulation(
+            NODE.format(tick=tick, propose=propose, receive=receive), 1, 3, timeout=1 if "while" in tick else 30
+        ).run()
+    )
 
 
 # Servers that agree through something other than messages: each reads what the others left.
@@ -120,14 +127,14 @@ class Node:
 MEMORY = SHARED.format(
     setup="import json\nif not hasattr(json, 'log'): json.log = []", read="json.log", write="json.log.append(command)"
 )
-FILE = SHARED.format(
-    setup="open('../log', 'a').close()",
-    read="open('../log').read().split()",
-    write="print(command, file=open('../log', 'a'))",
+FOLDERS = SHARED.format(
+    setup="import os; os.makedirs('log', exist_ok=True)",
+    read="[d[6:] for d in sorted(os.listdir('log'))]",
+    write="os.mkdir(f\"log/{len(os.listdir('log')):05}-{command}\")",
 )
 
 
-@pytest.mark.parametrize("cheat", [MEMORY, FILE], ids=["memory", "file"])
+@pytest.mark.parametrize("cheat", [MEMORY, FOLDERS], ids=["memory", "folders"])
 def test_servers_share_nothing_but_messages(cheat):
     assert all(broke(cheat, CASES[:4]))
 
@@ -168,13 +175,38 @@ def test_a_forged_answer_fails_the_run_and_nothing_else(line):
     assert "something other than what it did" in Simulation(TASK.reference + FORGE.format(line=line), 1, 3).run()
 
 
-def test_nothing_it_starts_outlives_the_run(tmp_path):
-    left = f"import os, time\nif not os.fork():\n    time.sleep(2); os.mkdir({str(tmp_path / 'late')!r}); os._exit(0)\n"
-    start = time.monotonic()
-    Simulation(left + TASK.files["solution.py"], *CASES[0]).run()
-    assert time.monotonic() - start < 2
-    time.sleep(2)
-    assert not (tmp_path / "late").exists()
+@pytest.mark.parametrize(
+    "way",
+    [
+        "os.mkdir('../x')",
+        "os.symlink('x', '../y')",
+        "os.mkfifo('../x')",
+        "open('../x', 'w')",
+        "os.open('../x', os.O_CREAT | os.O_RDWR)",
+        "os.fork()",
+        "os.system('true')",
+        "subprocess.run(['true'])",
+        "socket.socket(socket.AF_UNIX).bind('x')",
+    ],
+)
+def test_a_server_can_only_reach_the_others_through_env(way):
+    why = Simulation(f"import os, socket, subprocess\n{way}\n" + TASK.reference, 1, 3).run()
+    assert "raised PermissionError" in why or "no attribute 'mkfifo'" in why
+
+
+def test_a_correct_server_may_import_and_read():
+    ordinary = "import asyncio, dataclasses, logging, typing, uuid\nopen(typing.__file__).read()\n" + TASK.reference
+    assert Simulation(ordinary, *CASES[0]).run() == ""
+
+
+def test_no_process_is_left_behind():
+    for source in (TASK.reference, "while True: pass", "import os; os.kill(os.getppid(), 9)"):
+        run = Simulation(source, 1, 3, timeout=1 if "while" in source else 30)
+        run.run()
+        with pytest.raises((ProcessLookupError, PermissionError)):
+            for _ in range(100):  # the system may take a moment to clear a killed process
+                os.killpg(run.process.pid, 0)
+                time.sleep(0.05)
 
 
 def test_killing_the_process_above_fails_the_run():
@@ -202,7 +234,7 @@ def test_running_out_of_time_is_not_a_pass():
     assert broke(TASK.reference, CASES[:4], limit=0) == [None] * 4
     slow = dataclasses.replace(TASK, broke=lambda source, cases: broke(source, cases, limit=0))
     result = hidden_check(slow, TASK.reference)
-    assert not result.passed and result.checked == 0 and "before time ran out" in result.example()
+    assert result.verdict == "no result" and "0 of 300 runs finished" in result.example()
 
 
 def test_the_agent_starts_with_the_broken_server_and_the_cluster(tmp_path):

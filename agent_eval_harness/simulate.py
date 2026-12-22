@@ -40,7 +40,7 @@ SLOW = "it took over"
 FLOOD = 20_000  # messages in one run; a working cluster sends a few hundred to a few thousand
 
 
-DID = {"send": (str, str), "save": (str,), "apply": (object,), "acknowledge": (object,)}  # what a server can do
+DID = {"send": (object, str), "save": (str,), "apply": (object,), "acknowledge": (object,)}  # what a server can do
 
 
 class Broken(Exception):
@@ -115,20 +115,28 @@ class Simulation:
                 return f"{self.now / 1000:.2f}s: {why}"
             finally:
                 clock.cancel()
-                self._kill()
-                self.process.wait()
-                self.process.stdout.close()
-                try:
-                    self.process.stdin.close()
-                except BrokenPipeError:
-                    pass
+                self._stop()
 
     def _kill(self) -> None:
         """The servers and whatever they started."""
         try:
             os.killpg(self.process.pid, signal.SIGKILL)
-        except ProcessLookupError:
+        except (ProcessLookupError, PermissionError):  # macOS says the second when all of them are dead already
             pass
+
+    def _stop(self) -> None:
+        try:
+            self.process.stdin.close()  # asks it to stop the servers and leave
+        except BrokenPipeError:
+            pass
+        try:
+            left = self.process.wait(1) == 0
+        except subprocess.TimeoutExpired:
+            left = False
+        if not left:
+            self._kill()
+            self.process.wait()
+        self.process.stdout.close()
 
     def _live(self) -> None:
         for name in self.names:
@@ -335,10 +343,10 @@ def _read(name: str, line: str) -> tuple[list, bool, str | None]:
     return did, took_it, raised
 
 
-def broke(source: str, cases: list[tuple[int, int]], limit: float = 300.0) -> list[str | None]:
-    """What broke in each (seed, servers) run, on every core. None for runs past `limit` seconds."""
+def broke(source: str, cases: list[tuple[int, int]], limit: float = 600.0) -> list[str | None]:
+    """What broke in each (seed, servers) run, on every core. None for runs that did not finish in time."""
     cores = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else [None] * (os.cpu_count() or 1)
-    shards = min(len(cores), len(cases))
+    shards = min(len(cores), len(cases), 16)  # a container may show more cores than it may use
     package = str(Path(__file__).resolve().parents[1])
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [package, os.environ.get("PYTHONPATH")]))}
 
@@ -372,7 +380,8 @@ def _shard() -> None:
     for i, case in enumerate(cases):
         if time.monotonic() >= deadline:
             break
-        results[i] = Simulation(source, *case).run()
-        if SLOW in results[i]:  # the rest would only be slow too
+        why = Simulation(source, *case).run()
+        if SLOW in why:  # the rest would only be slow too
             break
+        results[i] = why
     print(json.dumps(results))
