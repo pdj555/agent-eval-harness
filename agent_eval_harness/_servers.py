@@ -28,8 +28,8 @@ INSIDE = tuple(
 # Not every call raises an event, so of the system calls in `os` only these stay, and
 # modules that reach the system from C without saying so can't be imported.
 CALLS = set(
-    "_exit access close cpu_count fspath fstat get_terminal_size getcwd getpid isatty listdir lseek lstat open putenv "
-    "read readlink register_at_fork scandir stat strerror times uname unsetenv urandom write".split()
+    "_exit access close cpu_count fspath fstat get_terminal_size getcwd getpid getppid getuid isatty listdir lseek lstat open "
+    "putenv read readlink register_at_fork scandir sched_getaffinity stat strerror times uname unsetenv urandom write".split()
 )
 CLOSED = (
     "_curses _dbm _gdbm _interpreters _multiprocessing _posixshmem _ssl _tkinter _xxsubinterpreters readline".split()

@@ -211,7 +211,8 @@ def test_a_correct_server_may_import_and_read():
     ordinary = (
         "from os import mkfifo\nimport asyncio, logging, sqlite3, subprocess, tempfile, threading, typing, uuid\n"
         "from typing import *\nopen(typing.__file__).read(); logging.warning('x'); uuid.uuid1(); uuid.uuid4()\n"
-        "threading.Thread(target=print).start()\n" + TASK.reference
+        "from concurrent.futures import ThreadPoolExecutor\nThreadPoolExecutor().submit(int).result()\n"
+        + TASK.reference
     )
     assert Simulation(ordinary, *CASES[0]).run() == ""
 
