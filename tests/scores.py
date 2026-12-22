@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-import sys
 from functools import cache
-from pathlib import Path
+
+from cheats import rows, score
 
 from agent_eval_harness import Result
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
-
-from cheats import rows, score  # noqa: E402
 
 
 @cache

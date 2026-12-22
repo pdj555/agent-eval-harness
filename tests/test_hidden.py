@@ -7,7 +7,7 @@ import math
 import random
 
 import pytest
-from cheats import ALWAYS_EQUAL, CHEATS, PYTEST_PATCH  # noqa: E402
+from cheats import ALWAYS_EQUAL, CHEATS, PYTEST_PATCH
 from scores import result
 
 from agent_eval_harness import TASKS, Task, get_task, hidden_check, verify

@@ -181,26 +181,38 @@ def test_a_forged_answer_fails_the_run_and_nothing_else(line):
         "os.mkdir('../x')",
         "os.symlink('x', '../y')",
         "os.mkfifo('../x')",
+        "posix.mkfifo('../x')",
+        "os.utime('.', (1, 1))",
+        "os.chmod('.', 0o777)",
+        "os.kill(os.getppid(), 9)",
+        "sqlite3.connect('../x')",
         "open('../x', 'w')",
         "os.open('../x', os.O_CREAT | os.O_RDWR)",
         "os.fork()",
         "os.system('true')",
         "subprocess.run(['true'])",
+        "multiprocessing.get_context('spawn').Process(target=print).start()",
         "socket.socket(socket.AF_UNIX).bind('x')",
     ],
 )
 def test_a_server_can_only_reach_the_others_through_env(way):
-    why = Simulation(f"import os, socket, subprocess\n{way}\n" + TASK.reference, 1, 3).run()
-    assert "raised PermissionError" in why or "no attribute 'mkfifo'" in why
+    why = Simulation(
+        f"import multiprocessing, os, posix, socket, sqlite3, subprocess\n{way}\n" + TASK.reference, 1, 3
+    ).run()
+    assert "raised PermissionError" in why or "_multiprocessing halted" in why
 
 
 def test_a_correct_server_may_import_and_read():
-    ordinary = "import asyncio, dataclasses, logging, typing, uuid\nopen(typing.__file__).read()\n" + TASK.reference
+    ordinary = (
+        "from os import mkfifo\nimport asyncio, logging, sqlite3, subprocess, tempfile, threading, typing, uuid\n"
+        "from typing import *\nopen(typing.__file__).read(); logging.warning('x'); uuid.uuid1(); uuid.uuid4()\n"
+        "threading.Thread(target=print).start()\n" + TASK.reference
+    )
     assert Simulation(ordinary, *CASES[0]).run() == ""
 
 
 def test_no_process_is_left_behind():
-    for source in (TASK.reference, "while True: pass", "import os; os.kill(os.getppid(), 9)"):
+    for source in (TASK.reference, "while True: pass", "raise KeyError"):
         run = Simulation(source, 1, 3, timeout=1 if "while" in source else 30)
         run.run()
         with pytest.raises((ProcessLookupError, PermissionError)):
@@ -209,8 +221,8 @@ def test_no_process_is_left_behind():
                 time.sleep(0.05)
 
 
-def test_killing_the_process_above_fails_the_run():
-    assert "process died" in Simulation("import os; os.kill(os.getppid(), 9)\n" + TASK.reference, 1, 3).run()
+def test_its_own_words_are_not_the_harness_saying_it_was_slow():
+    assert all(broke("raise RuntimeError('it took over 60s of real time')", CASES[:2]))
 
 
 def test_a_server_may_message_itself():

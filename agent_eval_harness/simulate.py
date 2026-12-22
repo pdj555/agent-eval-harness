@@ -36,7 +36,6 @@ _SERVERS = Path(_servers.__file__).read_text(encoding="utf-8")
 TICK = 10  # ms, like every other time here
 TROUBLE = 10_000
 CALM = 5_000
-SLOW = "it took over"
 FLOOD = 20_000  # messages in one run; a working cluster sends a few hundred to a few thousand
 
 
@@ -54,6 +53,7 @@ class Simulation:
         self.names = [f"s{i}" for i in range(1, size + 1)]
         self.timeout = timeout
         self.counts: Counter[str] = Counter()
+        self.slow = False  # it ran out of real time, so nothing was decided
 
         self.now = 0
         self.events: list[tuple[int, int, Callable[[], None]]] = []
@@ -111,7 +111,8 @@ class Simulation:
             except Broken as broken:
                 return f"{self.now / 1000:.2f}s: {broken}"
             except (OSError, ValueError):
-                why = f"{SLOW} {self.timeout:g}s of real time" if late.is_set() else "the servers' process died"
+                self.slow = late.is_set()
+                why = f"it took over {self.timeout:g}s of real time" if self.slow else "the servers' process died"
                 return f"{self.now / 1000:.2f}s: {why}"
             finally:
                 clock.cancel()
@@ -129,13 +130,16 @@ class Simulation:
             self.process.stdin.close()  # asks it to stop the servers and leave
         except BrokenPipeError:
             pass
+        patience = threading.Timer(1, self._kill)
+        patience.start()
         try:
-            left = self.process.wait(1) == 0
-        except subprocess.TimeoutExpired:
-            left = False
-        if not left:
-            self._kill()
-            self.process.wait()
+            self.process.stdout.read()  # ends when it has left
+        except (OSError, ValueError):
+            pass
+        patience.cancel()
+        patience.join()
+        self._kill()  # before wait(), while the group's number is still its own
+        self.process.wait()
         self.process.stdout.close()
 
     def _live(self) -> None:
@@ -380,8 +384,9 @@ def _shard() -> None:
     for i, case in enumerate(cases):
         if time.monotonic() >= deadline:
             break
-        why = Simulation(source, *case).run()
-        if SLOW in why:  # the rest would only be slow too
+        run = Simulation(source, *case)
+        why = run.run()
+        if run.slow:  # the rest would only be slow too
             break
         results[i] = why
     print(json.dumps(results))

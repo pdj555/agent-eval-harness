@@ -44,7 +44,7 @@ The other five links go to the fixes. The last one is still open.
 
 The hidden check does both. It runs 300 clusters on a simulated clock, where messages get lost, repeated, delayed and reordered, the network splits, and servers crash partway through their work and come back with only their disk. The old code fails 279 of 300. The reference fails none.
 
-Two correct clusters can choose different leaders, so nothing here is compared with the reference. A run fails when servers disagree on the order of the work, when something a client was told was done is lost, or when the cluster never recovers. Crashing on its own, making up work and flooding the network fail it too. Each server runs in its own process, which is killed when it crashes.
+Two correct clusters can choose different leaders, so nothing here is compared with the reference. A run fails when servers disagree on the order of the work, when something a client was told was done is lost, or when the cluster never recovers. Crashing on its own, making up work and flooding the network fail it too. A solution that hangs, or is too slow to finish, gets no result, which is not a pass. Each server runs in its own process, which is killed when it crashes.
 
 ## How it works
 

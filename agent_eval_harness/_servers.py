@@ -9,6 +9,7 @@ stops shortcuts, not an attack on the interpreter itself.
 """
 
 import gc
+import importlib
 import json
 import os
 import random
@@ -18,30 +19,61 @@ import sys
 
 FILENAME = "solution.py"
 IDLE = "[[], false, null]\n"  # most answers, so worth not building
-OUTSIDE = (
-    "ctypes",
-    "os.exec",
-    "os.fork",
-    "os.link",
-    "os.mkdir",
-    "os.posix_spawn",
-    "os.rename",
-    "os.symlink",
-    "os.system",
+# What Python code in a server may do, as audit events. Anything else is refused.
+INSIDE = (
+    "_thread.",
+    "array.",
+    "builtins.",
+    "code.",
+    "compile",
+    "cpython.",
+    "exec",
+    "function.",
+    "gc.",
+    "glob.",
+    "import",
 )
-OUTSIDE += ("socket.", "subprocess.")
+INSIDE += (
+    "marshal.",
+    "object.",
+    "os.listdir",
+    "os.scandir",
+    "os.walk",
+    "pathlib.",
+    "pickle.",
+    "random.",
+    "sys.",
+    "time.",
+)
+INSIDE += ("os.putenv", "os.unsetenv", "socket.gethostname", "tempfile.")
+# These raise no audit event, or raise it too late to matter.
+SILENT = {"os": ("mkfifo", "mknod"), "posix": ("mkfifo", "mknod"), "_posixsubprocess": ("fork_exec",)}
 WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT
+
+
+def _refuse(*args, **kwargs):
+    raise PermissionError("a server can reach the others only through env")
 
 
 def _stay_inside(event, args):
     """An audit hook: refuses anything that could leave a mark another server might read."""
     if event == "open":
         path, _, flags = args
-        refused = not isinstance(path, int) and flags & WRITES
-    else:
-        refused = event.startswith(OUTSIDE)
-    if refused:
-        raise PermissionError("a server can reach the others only through env")
+        if not isinstance(path, int) and flags & WRITES and path != os.devnull:
+            _refuse()
+    elif not event.startswith(INSIDE):
+        _refuse()
+
+
+def _close_in():
+    for name, functions in SILENT.items():
+        module = importlib.import_module(name)
+        for function in functions:
+            if hasattr(module, function):
+                setattr(module, function, _refuse)
+    for name in ("_multiprocessing", "_posixshmem"):  # semaphores and memory that processes share by name
+        sys.modules[name] = None
+    sys.addaudithook(_stay_inside)
 
 
 def _plain(value):
@@ -134,10 +166,7 @@ def main() -> None:
                     os.dup2(quiet, fd)
                 resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
                 files = os.fdopen(events), os.fdopen(answers, "w")
-                for made in ("mkfifo", "mknod"):  # these two raise no audit event
-                    if hasattr(os, made):
-                        delattr(os, made)
-                sys.addaudithook(_stay_inside)
+                _close_in()
                 serve(code, name, *args, *files)
             finally:
                 os._exit(1)
