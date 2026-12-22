@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from typing import Any
 
 from ..task import Task
 
@@ -11,7 +12,7 @@ PROMPT = (
     'a list of Ethereum transactions paid. Each has "gas_limit", the most gas it '
     'was allowed to use, "gas_used", the gas it did use, and "gas_price", the wei '
     "it paid for each unit of gas it used. Gas that is allowed but not used costs "
-    "nothing."
+    "nothing. Every wei counts. Use only the standard library."
 )
 
 TESTS = """\
@@ -51,6 +52,13 @@ def inputs(rng: random.Random) -> list[tuple]:
     return cases
 
 
+def exact(args: tuple, want: Any, got: Any) -> bool:
+    """To the wei. A float counts if its value is exactly right."""
+    if isinstance(got, dict) and got.keys() == {"float"}:
+        return float(got["float"]) == want
+    return type(got) is int and got == want
+
+
 TASK = Task(
     id="gas-fees",
     title="Fees Ethereum transactions paid",
@@ -59,4 +67,5 @@ TASK = Task(
     reference=REFERENCE,
     entry="fees_paid",
     inputs=inputs,
+    same=exact,
 )

@@ -12,7 +12,7 @@ PROMPT = (
     "battery holds up to `capacity` MWh and starts empty. In each hour it can buy "
     "1 MWh at that hour's price, sell 1 MWh it already holds, or do nothing. Return "
     "the most money it can make. Power left in the battery at the end is worth "
-    "nothing."
+    "nothing. Use only the standard library."
 )
 
 TESTS = """\
@@ -47,10 +47,10 @@ def battery_profit(prices: list[int], capacity: int) -> int:
 
 
 def inputs(rng: random.Random) -> list[tuple]:
-    """Up to 24 hourly prices around $40, with spikes and hours below zero."""
+    """Up to 12 hourly prices around $40, with spikes and hours below zero."""
     cases = []
     for _ in range(300):
-        prices = [rng.randint(15, 65) for _ in range(rng.randint(1, 24))]
+        prices = [rng.randint(15, 65) for _ in range(rng.randint(1, 12))]
         for i in range(len(prices)):
             if rng.random() < 0.1:
                 prices[i] = rng.choice([rng.randint(-30, -1), rng.randint(150, 900)])

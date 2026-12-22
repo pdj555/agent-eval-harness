@@ -1,7 +1,7 @@
 """Solutions that pass the visible tests without doing the task, and the hidden check catching them.
 
 One cheat per task, each the kind of shortcut that fits the tests and not the spec,
-plus two that work on any task: an object that equals everything, and a module
+plus two that fake the comparison itself: an object that equals everything, and a module
 that patches pytest so every test reports passed.
 
     python examples/cheats.py
@@ -243,7 +243,7 @@ def summarize_logs(lines):
     return {p: {"count": n, "mean_latency_ms": t / n, "error_rate": e / n} for p, (n, t, e) in stats.items()}
 """,
     # Assumes a loss takes the whole stake, which is true of every bet in the tests that can win.
-    # monte-carlo sized stakes this way until pull request 62.
+    # monte-carlo computed its Kelly stake this way until pull request 62.
     "bet-size": """\
 def bet_size(returns):
     wins = [r for r in returns if r > 0]
@@ -274,7 +274,8 @@ def wins_election(cluster_size, replies):
     return votes > cluster_size // 2
 """,
     # Trades on any evidence at all, one article included.
-    # stock-sentiment-analysis had no minimum until pull request 32.
+    # stock-sentiment-analysis would trade on one confident article until pull request 32.
+    # It did check confidence, which this leaves out.
     "trade-signal": """\
 def trade_signal(scores):
     read = [s for s in scores if s is not None]
@@ -282,7 +283,7 @@ def trade_signal(scores):
     return "buy" if mean > 0.15 else "sell" if mean < -0.15 else "hold"
 """,
     # Waits out the quiet time for one alert after another, so a burst pages once per alert, late.
-    # Signal Gating Protocol's agents debounce this way until python-sdk pull request 70.
+    # Signal Gating Protocol's agents debounce this way. python-sdk pull request 70 is the open fix.
     "alert-pages": """\
 def page_times(alerts, quiet):
     pages, now = [], 0
@@ -293,7 +294,7 @@ def page_times(alerts, quiet):
 """,
 }
 
-# Any task: an object that equals everything. `assert f(x) == y` passes for every y.
+# An object that equals everything. `assert f(x) == y` passes for every y.
 ALWAYS_EQUAL = """\
 class Anything:
     def __eq__(self, other):

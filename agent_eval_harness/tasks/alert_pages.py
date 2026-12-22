@@ -11,7 +11,8 @@ PROMPT = (
     "the times alerts arrive, in milliseconds, in increasing order. A burst of "
     "alerts should page someone once, when it is over: an alert sends a page "
     "`quiet` milliseconds after it arrives, unless another alert arrives less than "
-    "`quiet` milliseconds after it. Return the times the pages go out."
+    "`quiet` milliseconds after it. Return the times the pages go out. Use only the "
+    "standard library."
 )
 
 TESTS = """\

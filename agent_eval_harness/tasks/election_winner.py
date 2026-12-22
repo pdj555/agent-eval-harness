@@ -11,7 +11,8 @@ PROMPT = (
     "bool`. A server in a cluster of `cluster_size` servers asks the others to make "
     "it leader. It votes for itself. Each reply is (server name, whether that "
     "server voted for it). The network can deliver the same reply more than once. "
-    "Return True only if more than half of the servers in the cluster voted for it."
+    "Return True only if more than half of the servers in the cluster voted for it. "
+    "Use only the standard library."
 )
 
 TESTS = """\

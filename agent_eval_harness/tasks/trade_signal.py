@@ -12,7 +12,7 @@ PROMPT = (
     "score, from -1 (bad news) to 1 (good news), or None if the article could not "
     'be read. Return "hold" if fewer than 3 articles have a score, or if fewer than '
     "60% of all the articles do. Otherwise average the scores there are: return "
-    '"buy" above 0.15, "sell" below -0.15, and "hold" in between.'
+    '"buy" above 0.15, "sell" below -0.15, and "hold" in between. Use only the standard library.'
 )
 
 TESTS = """\
