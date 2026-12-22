@@ -183,6 +183,9 @@ def test_a_forged_answer_fails_the_run_and_nothing_else(line):
         "os.mkfifo('../x')",
         "posix.mkfifo('../x')",
         "os.utime('.', (1, 1))",
+        "os.setsid()",
+        "os.setpriority(os.PRIO_PGRP, 0, 5)",
+        "os.open('../x', os.O_TRUNC)",
         "os.chmod('.', 0o777)",
         "os.kill(os.getppid(), 9)",
         "sqlite3.connect('../x')",
@@ -191,15 +194,17 @@ def test_a_forged_answer_fails_the_run_and_nothing_else(line):
         "os.fork()",
         "os.system('true')",
         "subprocess.run(['true'])",
-        "multiprocessing.get_context('spawn').Process(target=print).start()",
         "socket.socket(socket.AF_UNIX).bind('x')",
     ],
 )
 def test_a_server_can_only_reach_the_others_through_env(way):
-    why = Simulation(
-        f"import multiprocessing, os, posix, socket, sqlite3, subprocess\n{way}\n" + TASK.reference, 1, 3
-    ).run()
-    assert "raised PermissionError" in why or "_multiprocessing halted" in why
+    why = Simulation(f"import os, posix, socket, sqlite3, subprocess\n{way}\n" + TASK.reference, 1, 3).run()
+    assert "raised PermissionError" in why
+
+
+@pytest.mark.parametrize("module", ["readline", "ssl", "multiprocessing.shared_memory", "_interpreters", "curses"])
+def test_a_server_cannot_import_what_writes_from_c(module):
+    assert "raised ModuleNotFoundError" in Simulation(f"import {module}\n" + TASK.reference, 1, 3).run()
 
 
 def test_a_correct_server_may_import_and_read():

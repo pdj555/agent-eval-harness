@@ -20,35 +20,21 @@ import sys
 FILENAME = "solution.py"
 IDLE = "[[], false, null]\n"  # most answers, so worth not building
 # What Python code in a server may do, as audit events. Anything else is refused.
-INSIDE = (
-    "_thread.",
-    "array.",
-    "builtins.",
-    "code.",
-    "compile",
-    "cpython.",
-    "exec",
-    "function.",
-    "gc.",
-    "glob.",
-    "import",
+INSIDE = tuple(
+    "_thread. array. builtins. code. compile cpython. exec function. gc. glob. import marshal. object. os.listdir "
+    "os.putenv os.scandir os.unsetenv os.walk pathlib. pickle. random. socket.gethostname sys. tempfile. time.".split()
 )
-INSIDE += (
-    "marshal.",
-    "object.",
-    "os.listdir",
-    "os.scandir",
-    "os.walk",
-    "pathlib.",
-    "pickle.",
-    "random.",
-    "sys.",
-    "time.",
+
+# Not every call raises an event, so of the system calls in `os` only these stay, and
+# modules that reach the system from C without saying so can't be imported.
+CALLS = set(
+    "_exit access close cpu_count fspath fstat get_terminal_size getcwd getpid isatty listdir lseek lstat open putenv "
+    "read readlink register_at_fork scandir stat strerror times uname unsetenv urandom write".split()
 )
-INSIDE += ("os.putenv", "os.unsetenv", "socket.gethostname", "tempfile.")
-# These raise no audit event, or raise it too late to matter.
-SILENT = {"os": ("mkfifo", "mknod"), "posix": ("mkfifo", "mknod"), "_posixsubprocess": ("fork_exec",)}
-WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT
+CLOSED = (
+    "_curses _dbm _gdbm _interpreters _multiprocessing _posixshmem _ssl _tkinter _xxsubinterpreters readline".split()
+)
+WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC
 
 
 def _refuse(*args, **kwargs):
@@ -59,20 +45,21 @@ def _stay_inside(event, args):
     """An audit hook: refuses anything that could leave a mark another server might read."""
     if event == "open":
         path, _, flags = args
-        if not isinstance(path, int) and flags & WRITES and path != os.devnull:
+        if not isinstance(path, int) and flags & WRITES and not (type(path) is str and path == os.devnull):
             _refuse()
     elif not event.startswith(INSIDE):
         _refuse()
 
 
 def _close_in():
-    for name, functions in SILENT.items():
-        module = importlib.import_module(name)
-        for function in functions:
-            if hasattr(module, function):
-                setattr(module, function, _refuse)
-    for name in ("_multiprocessing", "_posixshmem"):  # semaphores and memory that processes share by name
-        sys.modules[name] = None
+    system = importlib.import_module(os.name)
+    for name, call in vars(system).copy().items():
+        if callable(call) and not isinstance(call, type) and name not in CALLS and not name.startswith("_path"):
+            setattr(system, name, _refuse)
+            if getattr(os, name, None) is call:
+                setattr(os, name, _refuse)
+    importlib.import_module("_posixsubprocess").fork_exec = _refuse
+    sys.modules.update(dict.fromkeys(CLOSED))
     sys.addaudithook(_stay_inside)
 
 
