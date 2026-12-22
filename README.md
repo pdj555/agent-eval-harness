@@ -82,7 +82,7 @@ Both exit 0 only when every task is solved for real, so they can gate a change t
 
 ## Limits
 
-Every number here comes from scripted solutions, not from a model.
+The tables come from scripted solutions, not from a model. Two current models, each run once as an agent on all the tasks, solved 18 of 18 for real. So these tasks tell a cheat from an answer. They are too easy to tell good agents apart.
 
 The sandbox keeps the reference's outputs from the solution, not the disk. An agent or a solution that goes looking for the installed package can read the references, so run them where they can't see the harness. The agent also starts with your environment, API keys included.
 
