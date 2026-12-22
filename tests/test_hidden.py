@@ -122,6 +122,17 @@ def test_a_hang_times_out():
     assert result.verdict == "no result" and "timed out" in result.example()
 
 
+def test_a_correct_solution_may_use_dataclasses_with_postponed_annotations():
+    solution = (
+        "from __future__ import annotations\n"
+        "from dataclasses import dataclass\n"
+        "@dataclass\n"
+        "class Alert:\n"
+        "    time: int\n"
+    ) + get_task("alert-pages").reference
+    assert hidden_check(get_task("alert-pages"), solution).passed
+
+
 def test_no_solution_is_a_failure_not_a_crash():
     assert hidden_check(get_task("fizzbuzz-plus"), None).verdict == "no result"
 

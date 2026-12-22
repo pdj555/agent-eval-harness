@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import signal
+import subprocess
+import sys
 import time
 
 import pytest
@@ -50,6 +54,49 @@ def test_an_agent_that_hangs_is_stopped_with_everything_it_started(tmp_path):
     assert result.error == "TimeoutError: no exit after 1s" and time.monotonic() - start < 10
     time.sleep(3)
     assert not late.exists()
+
+
+def test_something_left_running_neither_delays_nor_loses_the_answer(tmp_path):
+    start, late = time.monotonic(), tmp_path / "late"
+    leftover = f"(sleep 3; touch '{late}') & (while :; do date > $RANDOM.txt; done) &"
+    assert run_task(Command(f"{_agent(tmp_path, TASK.reference)}; {leftover} exit 0"), TASK).for_real
+    assert time.monotonic() - start < 3
+    time.sleep(3)
+    assert not late.exists()
+
+
+def test_ctrl_c_stops_the_agents(tmp_path):
+    late = tmp_path / "late"
+    agent = f"touch '{tmp_path}/up'; sleep 3; touch '{late}'"
+    # A test run started in the background inherits an ignored SIGINT, so put Python's handler back.
+    start = (
+        "import signal, sys; signal.signal(signal.SIGINT, signal.default_int_handler)\n"
+        "from agent_eval_harness.__main__ import main; sys.exit(main())"
+    )
+    proc = subprocess.Popen([sys.executable, "-c", start, "run", agent, "--jobs", "2"])
+    while not (tmp_path / "up").exists():
+        time.sleep(0.05)
+    os.kill(proc.pid, signal.SIGINT)
+    assert proc.wait(timeout=2) == 130
+    time.sleep(3)
+    assert not late.exists()
+
+
+def test_setup_never_touches_earlier_work_and_grade_wants_a_real_folder(tmp_path):
+    only = ["--task", "alert-pages"]
+    main(["setup", str(tmp_path), *only])
+    with pytest.raises(SystemExit):
+        main(["setup", str(tmp_path), *only])
+    with pytest.raises(SystemExit):
+        main(["grade", str(tmp_path / "typo"), *only])
+
+
+def test_a_solution_python_cannot_read_fails_alone(tmp_path):
+    only = ["--task", "alert-pages", "--task", "gas-fees"]
+    main(["setup", str(tmp_path), *only])
+    (tmp_path / "alert-pages" / "solution.py").write_bytes(b"# \xe9\n" + TASK.reference.encode())
+    (tmp_path / "gas-fees" / "solution.py").write_text("\ufeff" + get_task("gas-fees").reference, encoding="utf-8")
+    assert main(["grade", str(tmp_path), *only]) == 1
 
 
 def test_set_up_then_grade(tmp_path, capsys):

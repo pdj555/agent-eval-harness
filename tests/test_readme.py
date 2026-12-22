@@ -1,4 +1,4 @@
-"""Every number in the README is recomputed here, so the code and the README can't drift apart."""
+"""Every scripted number in the README is recomputed here, so the code and the README can't drift apart."""
 
 from __future__ import annotations
 

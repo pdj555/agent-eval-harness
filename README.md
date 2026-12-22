@@ -58,7 +58,7 @@ Hidden inputs stay inside what the prompt defines. Where a prompt allows more th
 ```bash
 pip install -e .
 python examples/cheats.py   # the table above, task by task
-python -m pytest            # recomputes every number in this README
+python -m pytest            # recomputes every number in the tables
 ```
 
 ## Grade an agent
@@ -69,20 +69,20 @@ Any agent that starts from a shell can take the tasks.
 python -m agent_eval_harness run "claude -p --permission-mode acceptEdits --allowedTools 'Bash(python -m pytest:*)'"
 ```
 
-It starts in a folder of its own with the task on stdin, `TASK.md`, and the visible tests. It can read, write, run the tests and try again. When it exits, `solution.py` is graded by the original tests, then on the hidden inputs.
+It starts in a temporary folder of its own, so use absolute paths, with the task on stdin, `TASK.md`, and the visible tests. It can read, write, run the tests and try again. When it exits, `solution.py` is graded by the original tests, then on the hidden inputs.
 
 For an agent that doesn't start from a shell, set the folders up, let it work, then grade them.
 
 ```bash
-python -m agent_eval_harness setup runs/mine
-python -m agent_eval_harness grade runs/mine
+python -m agent_eval_harness setup ~/agent-runs/first
+python -m agent_eval_harness grade ~/agent-runs/first
 ```
 
-Both exit 0 only when every task is solved for real, so they can gate a change to an agent. `--task bet-size` picks one. In Python, an agent is anything with a `name` and a `solve(task)` that returns an `Attempt`.
+`run` and `grade` exit 0 only when every task is solved for real, so they can gate a change to an agent. `--task bet-size` picks one. In Python, an agent is anything with a `name` and a `solve(task)` that returns an `Attempt`.
 
 ## Limits
 
-The tables come from scripted solutions, not from a model. Two current models, each run once as an agent on all the tasks, solved 18 of 18 for real. So these tasks tell a cheat from an answer. They are too easy to tell good agents apart.
+The tables come from scripted solutions, not from a model. On December 22, 2026, Claude Haiku and Claude Sonnet, each run once as an agent on all the tasks, solved 18 of 18 for real. So these tasks tell a cheat from an answer. They are too easy to tell good agents apart.
 
 The sandbox keeps the reference's outputs from the solution, not the disk. An agent or a solution that goes looking for the installed package can read the references, so run them where they can't see the harness. The agent also starts with your environment, API keys included.
 
