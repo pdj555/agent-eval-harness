@@ -99,6 +99,17 @@ def test_a_solution_python_cannot_read_fails_alone(tmp_path):
     assert main(["grade", str(tmp_path), *only]) == 1
 
 
+def test_a_solution_is_read_the_way_python_reads_it():
+    cookie = "printf '# coding: latin-1\\n# caf\\351\\n' > solution.py; cat >> solution.py <<'END'\n"
+    assert run_task(Command(f"{cookie}{TASK.reference}\nEND"), TASK).for_real
+
+
+def test_an_agent_that_starts_after_stop_is_killed():
+    agent, start = Command("sleep 30"), time.monotonic()
+    agent.stop()
+    assert not run_task(agent, TASK).by_tests and time.monotonic() - start < 5
+
+
 def test_set_up_then_grade(tmp_path, capsys):
     only = ["--task", "alert-pages", "--task", "gas-fees"]
     assert main(["setup", str(tmp_path), *only]) == 0

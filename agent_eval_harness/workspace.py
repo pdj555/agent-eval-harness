@@ -7,6 +7,7 @@ import signal
 import subprocess
 import tempfile
 from contextlib import suppress
+from importlib.util import decode_source
 from pathlib import Path
 
 from .agents import Attempt
@@ -33,7 +34,7 @@ def write(task: Task, folder: Path) -> None:
 def read(folder: Path) -> str | None:
     """What the agent left in solution.py, if anything."""
     path = folder / "solution.py"
-    return path.read_text(encoding="utf-8-sig") if path.is_file() else None
+    return decode_source(path.read_bytes()) if path.is_file() else None
 
 
 class Folder:
@@ -60,6 +61,7 @@ class Command:
         self.command = command
         self.timeout = timeout
         self._running: set[int] = set()
+        self._stopped = False
 
     def solve(self, task: Task) -> Attempt:
         # Output goes to a file, not a pipe: a background child that keeps a pipe
@@ -78,6 +80,8 @@ class Command:
                     start_new_session=True,
                 )
             self._running.add(proc.pid)
+            if self._stopped:  # it was starting while stop() ran
+                _kill(proc.pid)
             try:
                 proc.wait(self.timeout)
             except subprocess.TimeoutExpired:
@@ -96,6 +100,7 @@ class Command:
 
     def stop(self) -> None:
         """Kill every agent still running. They don't hear a Ctrl-C themselves."""
+        self._stopped = True
         for pid in list(self._running):
             _kill(pid)
 
