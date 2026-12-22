@@ -148,7 +148,9 @@ def main() -> None:
 
     if spec["observe"] == "retry":
         time.sleep = _SLEEPS.append  # before the solution imports anything from time
-    namespace = {"__name__": "solution"}
+    # A real module, because dataclasses and typing look a class's module up by name.
+    module = sys.modules["solution"] = _type(sys)("solution")
+    namespace = module.__dict__
     try:
         exec(compile(spec["source"], FILENAME, "exec"), namespace)
         target = namespace[spec["entry"]]

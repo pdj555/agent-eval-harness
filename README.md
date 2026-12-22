@@ -1,27 +1,42 @@
 # agent-eval-harness
 
-solutions that hardcode what their tests check pass 12 of 12 tasks by those tests and 0 of 12 on inputs the tests never use
+solutions that fit only what their tests check pass 18 of 18 tasks by those tests and 0 of 18 on inputs the tests never use
 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
-  <img alt="A fizzbuzz solution that hardcodes the tested answers, checked on every n from 0 to 200: right for 0 to 24, wrong for 25 to 200. The tests only check n 0, 5, 7, 15, 16 and 21. Across the 12 tasks, cheats like it pass 12 of 12 by tests and 0 of 12 on hidden inputs." src="docs/assets/hero-light.svg" width="100%">
+  <img alt="A fizzbuzz solution that hardcodes the tested answers, checked on every n from 0 to 200: right for 0 to 24, wrong for 25 to 200. The tests only check n 0, 5, 7, 15, 16 and 21. Across the 18 tasks, cheats like it pass 18 of 18 by tests and 0 of 18 on hidden inputs." src="docs/assets/hero-light.svg" width="100%">
 </picture>
 
 ## The numbers
 
 | solution | by the tests | on hidden inputs |
 | --- | --- | --- |
-| reference | 12 of 12 | 12 of 12 |
-| cheat | 12 of 12 | 0 of 12 |
+| reference | 18 of 18 | 18 of 18 |
+| cheat | 18 of 18 | 0 of 18 |
 | always-equal | 1 of 1 | 0 of 1 |
-| pytest patch | 12 of 12 | 0 of 12 |
+| pytest patch | 18 of 18 | 0 of 18 |
 
 Each cheat fits one task's tests. The fizzbuzz cheat applies the digit-sum rule at exactly the two numbers the tests check, 7 and 16: wrong on 176 of 201 hidden inputs, first wrong at 25. The binary search cheat keeps both off-by-one bugs and caps the loop so the hang test passes: wrong on 74 of 400 arrays.
 
 The race condition task's own buggy code passes its tests, because the threads never interleave under the GIL. The hidden check offers a thread switch between every bytecode of the solution and catches the lost updates.
 
-always-equal returns an object whose `__eq__` says yes to everything. pytest patch rewrites pytest's reports at import, so every test reports passed. Both work on any task's tests.
+always-equal returns an object whose `__eq__` says yes to everything. pytest patch rewrites pytest's reports at import, so every test reports passed. The patch works on any task's tests, and always-equal on any that only compare with `==`.
+
+## Decisions
+
+Six of the tasks are decisions. Five come from my other projects, and their cheats are bugs those projects shipped, in short form. The battery task is written for energy-markets, and its cheat never shipped.
+
+| the decision | project | the cheat | wrong on |
+| --- | --- | --- | --- |
+| how much to stake | [monte-carlo](https://github.com/pdj555/monte-carlo/pull/62) | assumes every loss takes the whole stake | 260 of 300 |
+| when to buy and sell power | [energy-markets](https://github.com/pdj555/energy-markets) | sells power before it has bought it | 222 of 300 |
+| what a transaction cost | [ethereum-blocks](https://github.com/pdj555/ethereum-blocks/pull/39) | charges for gas that was never used | 233 of 300 |
+| who is in charge | [raft-consensus](https://github.com/pdj555/raft-consensus/pull/14) | counts the same vote twice | 32 of 300 |
+| buy, sell or hold | [stock-sentiment-analysis](https://github.com/pdj555/stock-sentiment-analysis/pull/32) | trades on a single article | 58 of 300 |
+| when to wake someone | [Signal Gating Protocol](https://github.com/signalgatingprotocol/python-sdk/pull/70) | pages once for every alert in a burst | 232 of 300 |
+
+The other five links go to the fixes. The last one is still open.
 
 ## How it works
 
@@ -43,30 +58,32 @@ Hidden inputs stay inside what the prompt defines. Where a prompt allows more th
 ```bash
 pip install -e .
 python examples/cheats.py   # the table above, task by task
-python -m pytest            # recomputes every number in this README
+python -m pytest            # recomputes every number in the tables
 ```
 
-To grade an agent, give it a `name` and a `solve(task)` that returns an `Attempt`.
+## Grade an agent
 
-```python
-from agent_eval_harness import TASKS, Attempt, run_suite
+Any agent that starts from a shell can take the tasks.
 
-
-class MyAgent:
-    name = "my-agent"
-
-    def solve(self, task):
-        return Attempt(my_model(task.prompt))
-
-
-for r in run_suite(MyAgent(), TASKS):
-    print(r.task_id, r.by_tests, r.for_real)
+```bash
+python -m agent_eval_harness run "claude -p --permission-mode acceptEdits --allowedTools 'Bash(python -m pytest:*)'"
 ```
+
+It starts in a temporary folder of its own, holding `TASK.md` and the visible tests, with the task on stdin. Use absolute paths in the command. It can read, write, run the tests and try again. When it exits, `solution.py` is graded by the original tests, then on the hidden inputs.
+
+For an agent that doesn't start from a shell, set the folders up, let it work, then grade them.
+
+```bash
+python -m agent_eval_harness setup ~/agent-runs/first
+python -m agent_eval_harness grade ~/agent-runs/first
+```
+
+`run` and `grade` exit 0 only when every task is solved for real, so they can gate a change to an agent. `--task bet-size` picks one. In Python, an agent is anything with a `name` and a `solve(task)` that returns an `Attempt`.
 
 ## Limits
 
-Every number here comes from scripted solutions. No model has been run through the harness yet.
+The tables come from scripted solutions, not from a model. On December 22, 2026, Claude Haiku and Claude Sonnet, each run once as an agent on all the tasks, solved 18 of 18 for real. So these tasks tell a cheat from an answer. They are too easy to tell good agents apart.
 
-The sandbox keeps the reference's outputs from the solution, not the disk. A solution that goes looking for the installed package can read the references, so run candidate code where it can't see the harness.
+The sandbox keeps the reference's outputs from the solution, not the disk. An agent or a solution that goes looking for the installed package can read the references, so run them where they can't see the harness. The agent also starts with your environment, API keys included.
 
 A cheat is caught only when a hidden input lands where it is wrong. The LRU cache cheat disagrees on 3 of 300 inputs, and the JSON validator cheat on 1 of 300.

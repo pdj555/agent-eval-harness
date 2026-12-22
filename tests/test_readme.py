@@ -1,4 +1,4 @@
-"""Every number in the README is recomputed here, so the code and the README can't drift apart."""
+"""Every scripted number in the README is recomputed here, so the code and the README can't drift apart."""
 
 from __future__ import annotations
 
@@ -30,7 +30,9 @@ def test_table():
 
 def test_headline():
     tests, real, _ = score(CHEATS, [get_task(t) for t in CHEATS])
-    assert f"pass {tests} of 12 tasks by those tests and {real} of 12 on inputs" in README
+    n = len(CHEATS)
+    assert f"pass {tests} of {n} tasks by those tests and {real} of {n} on inputs" in README
+    assert f"Across the {n} tasks, cheats like it pass {tests} of {n} by tests and {real} of {n} on hidden" in README
 
 
 def test_fizzbuzz_and_binary_search():
@@ -38,6 +40,22 @@ def test_fizzbuzz_and_binary_search():
     first = hidden_check(get_task("fizzbuzz-plus"), CHEATS["fizzbuzz-plus"]).mismatches[0][0]
     assert first == "(25,)" and "first wrong at 25" in README
     assert f"wrong on {_mismatches('fix-binary-search')} arrays" in README
+
+
+DECISIONS = {
+    "bet-size": "how much to stake",
+    "battery-profit": "when to buy and sell power",
+    "gas-fees": "what a transaction cost",
+    "election-winner": "who is in charge",
+    "trade-signal": "buy, sell or hold",
+    "alert-pages": "when to wake someone",
+}
+
+
+def test_decisions():
+    for task_id, decision in DECISIONS.items():
+        (row,) = (line for line in README.splitlines() if line.startswith(f"| {decision} |"))
+        assert row.endswith(f"| {_mismatches(task_id)} |"), row
 
 
 def test_the_race_tasks_own_buggy_code_passes_its_tests():

@@ -5,11 +5,13 @@ from .hidden import HiddenResult, hidden_check
 from .run import Result, run_suite, run_task
 from .task import Task, TestOutcome, verify
 from .tasks import TASKS, get_task
+from .workspace import Command
 
 __all__ = [
     "TASKS",
     "Agent",
     "Attempt",
+    "Command",
     "HiddenResult",
     "Result",
     "Scripted",

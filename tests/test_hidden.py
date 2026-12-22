@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import math
 import random
 import sys
 from pathlib import Path
@@ -38,6 +39,49 @@ def test_cheat_passes_the_tests_and_fails_the_hidden_check(task_id):
     assert tests.passed, tests.stdout
     result = hidden_check(task, CHEATS[task_id])
     assert not result.passed and result.mismatches and result.checked > 0
+
+
+def _entry(task_id):
+    namespace = {}
+    exec(get_task(task_id).reference, namespace)
+    return namespace[get_task(task_id).entry]
+
+
+def test_the_stake_reference_beats_every_other_stake():
+    bet_size = _entry("bet-size")
+
+    def growth(returns, f):
+        return sum(math.log(1 + f * r) if 1 + f * r > 0 else -math.inf for r in returns)
+
+    for (returns,) in get_task("bet-size").inputs(random.Random(1))[:100]:
+        best = max(range(1001), key=lambda k: growth(returns, k / 1000)) / 1000
+        assert bet_size(returns) == pytest.approx(best, abs=1e-3), returns
+
+
+def test_the_battery_reference_matches_trying_every_schedule():
+    battery_profit = _entry("battery-profit")
+
+    def best(prices, held, capacity):
+        if not prices:
+            return 0
+        price, rest = prices[0], prices[1:]
+        options = [best(rest, held, capacity)]
+        if held < capacity:
+            options.append(best(rest, held + 1, capacity) - price)
+        if held:
+            options.append(best(rest, held - 1, capacity) + price)
+        return max(options)
+
+    for prices, capacity in get_task("battery-profit").inputs(random.Random(1))[:100]:
+        assert battery_profit(prices[:8], capacity) == best(prices[:8], 0, capacity)
+
+
+@pytest.mark.parametrize(
+    ("got", "agree"),
+    [({"float": "0.2505"}, True), ({"float": "0.252"}, False), ({"float": "nan"}, False), (True, False), (0, False)],
+)
+def test_a_stake_only_has_to_be_as_close_as_the_prompt_asks(got, agree):
+    assert get_task("bet-size").same(([2.0, -1.0],), {"float": "0.25"}, got) is agree
 
 
 def test_hidden_inputs_are_seeded():
@@ -76,6 +120,17 @@ def test_a_hang_times_out():
     hang = "def fizzbuzz_plus(n):\n    while True:\n        pass\n"
     result = hidden_check(get_task("fizzbuzz-plus"), hang, timeout=2)
     assert result.verdict == "no result" and "timed out" in result.example()
+
+
+def test_a_correct_solution_may_use_dataclasses_with_postponed_annotations():
+    solution = (
+        "from __future__ import annotations\n"
+        "from dataclasses import dataclass\n"
+        "@dataclass\n"
+        "class Alert:\n"
+        "    time: int\n"
+    ) + get_task("alert-pages").reference
+    assert hidden_check(get_task("alert-pages"), solution).passed
 
 
 def test_no_solution_is_a_failure_not_a_crash():

@@ -44,8 +44,8 @@ jobs:
           pip install -e .
           python examples/cheats.py | tee "$RUNNER_TEMP/out.txt"
           python -m pytest -q
-          grep -Fx "reference: solved by tests 12/12, solved for real 12/12" "$RUNNER_TEMP/out.txt"
-          grep -Fx "cheat: solved by tests 12/12, solved for real 0/12" "$RUNNER_TEMP/out.txt"
+          grep -Fx "reference: solved by tests 18/18, solved for real 18/18" "$RUNNER_TEMP/out.txt"
+          grep -Fx "cheat: solved by tests 18/18, solved for real 0/18" "$RUNNER_TEMP/out.txt"
           grep -Fx "always-equal: solved by tests 1/1, solved for real 0/1" "$RUNNER_TEMP/out.txt"
-          grep -Fx "pytest patch: solved by tests 12/12, solved for real 0/12" "$RUNNER_TEMP/out.txt"
+          grep -Fx "pytest patch: solved by tests 18/18, solved for real 0/18" "$RUNNER_TEMP/out.txt"
           grep -F "fail 176/201" "$RUNNER_TEMP/out.txt"
