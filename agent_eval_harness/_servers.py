@@ -1,18 +1,23 @@
-"""Holds the servers of one simulated cluster, alone in a `python -I -S` process.
+"""Holds the servers of one simulated cluster, each in a process of its own.
 
 The simulation runs in the harness and drives this process one event at a time: a
-JSON line in, a JSON line out saying what each server did. The solution never sees
-the network, the disks or the checks, so all it can do is behave well or badly.
-Every start of a server runs the solution again from scratch, so nothing but its
-disk survives a crash.
+JSON line in, a JSON line out with what each server answered. This process never
+runs the solution. It forks a fresh child for every start of a server and kills it
+when the server crashes, so memory dies with it, and the child can't write files,
+so nothing but what it saved comes back. A server can only speak for itself.
 """
 
+import gc
 import json
 import os
 import random
+import resource
+import signal
 import sys
 
 FILENAME = "solution.py"
+IDLE = "[[], false, null]\n"  # most answers, so worth not building
+CPU = 20  # seconds one server may compute between two starts
 
 
 def _plain(value):
@@ -38,49 +43,100 @@ class Env:
         self._did.append(["acknowledge", _plain(command)])
 
 
-def main() -> None:
-    source = json.loads(sys.stdin.readline())
-    out = os.fdopen(os.dup(1), "w")
-    quiet = os.open(os.devnull, os.O_WRONLY)
-    os.dup2(quiet, 1)  # the solution's prints go nowhere; results go to `out`
-    os.dup2(quiet, 2)
-    code = None
-    servers = {}
+def serve(code, name, cluster, saved, seed, events, answers) -> None:
+    """One server's life: start, then answer each event with [what it did, returned True, raised]."""
+    env = Env(None if saved is None else json.loads(saved), seed)
+    node = None
 
-    def start(name, cluster, saved, seed):
-        nonlocal code
-        code = code or compile(source, FILENAME, "exec")
+    def ask(do):
+        try:
+            answer, raised = do() is True, None
+        except BaseException as exc:
+            answer, raised = False, f"{type(exc).__name__}: {exc}"[:200]
+        did, env._did = env._did, []
+        answers.write(json.dumps([did, answer, raised]) + "\n" if did or answer or raised else IDLE)
+        answers.flush()
+
+    def start():
+        nonlocal node
         # A real module, because dataclasses and typing look a class's module up by name.
         module = sys.modules["solution"] = type(sys)("solution")
-        exec(code, module.__dict__)
-        env = Env(None if saved is None else json.loads(saved), seed)
-        servers[name] = None, env
-        servers[name] = module.Node(name, cluster, env), env
+        exec(compile(code, FILENAME, "exec") if isinstance(code, str) else code, module.__dict__)
+        node = module.Node(name, cluster, env)
 
-    def ask(name, event, *args):
-        """[name, what it did, what it returned, what it raised]"""
-        try:
-            if event == "start":
-                start(name, *args)
-                answer = None
-            elif event == "receive":
-                now, sender, message = args
-                answer = servers[name][0].receive(now, sender, json.loads(message))
-            else:
-                answer = getattr(servers[name][0], event)(*args)
-            raised = None
-        except BaseException as exc:
-            answer, raised = None, f"{type(exc).__name__}: {exc}"[:200]
-        did = []
+    def handle(event, now, *args):
+        if event == "receive":
+            sender, message = args
+            return node.receive(now, sender, json.loads(message))
+        return getattr(node, event)(now, *args)
+
+    ask(start)
+    for line in events:
+        ask(lambda line=line: handle(*json.loads(line)))
+
+
+def main() -> None:
+    stdin, stdout = sys.stdin.buffer, sys.stdout.buffer
+    code = json.loads(stdin.readline())
+    try:
+        code = compile(code, FILENAME, "exec")
+    except Exception:
+        pass  # each server raises it for itself
+    gc.freeze()
+    servers = {}  # name -> (pid, events to it, answers from it)
+
+    def stop(name):
         if name in servers:
-            env = servers[name][1]
-            did, env._did = env._did, []
-        return [name, did, answer is True, raised]
+            pid, events, answers = servers.pop(name)
+            os.kill(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+            answers.close()
+            try:
+                events.close()
+            except BrokenPipeError:
+                pass
 
-    for line in sys.stdin:
+    def start(name, *args):
+        stop(name)
+        events, to_server = os.pipe()
+        from_server, answers = os.pipe()
+        pid = os.fork()
+        if not pid:
+            try:
+                for fd in (to_server, from_server, *(f.fileno() for _, *files in servers.values() for f in files)):
+                    os.close(fd)
+                quiet = os.open(os.devnull, os.O_RDWR)
+                for fd in (0, 1, 2):  # the solution's prints go nowhere
+                    os.dup2(quiet, fd)
+                resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
+                resource.setrlimit(resource.RLIMIT_CPU, (CPU, CPU))
+                serve(code, name, *args, os.fdopen(events), os.fdopen(answers, "w"))
+            finally:
+                os._exit(1)
+        os.close(events)
+        os.close(answers)
+        servers[name] = pid, os.fdopen(to_server, "wb"), os.fdopen(from_server, "rb")
+
+    def tell(name, line):
+        try:
+            servers[name][1].write(line)
+            servers[name][1].flush()
+        except BrokenPipeError:
+            pass  # it died, and its answer is an empty line
+
+    for line in stdin:
         event, names, *args = json.loads(line)
-        out.write(json.dumps([ask(name, event, *args) for name in names]) + "\n")
-        out.flush()
+        if event == "stop":
+            stop(*names)
+            continue
+        if event == "start":
+            start(*names, *args)
+        else:
+            line = json.dumps([event, *args]).encode() + b"\n"
+            for name in names:
+                tell(name, line)
+        stdout.writelines(servers[name][2].readline() or b"\n" for name in names)
+        stdout.flush()
 
 
 if __name__ == "__main__":

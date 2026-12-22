@@ -26,7 +26,7 @@ never fails. The real one is worse:
 - A server can crash at any moment, even halfway through handling a message. What it
   had already sent, saved, applied or acknowledged stands. Its memory is gone. It
   comes back, sometimes within a millisecond, as a new `Node` whose `env.saved` is the
-  last thing it saved.
+  last thing it saved. It can't write files.
 
 Through all of that:
 
@@ -35,7 +35,7 @@ Through all of that:
 2. A command that was acknowledged is never lost. Every server applies it in the end.
 3. Within 5 seconds of the trouble stopping, new commands get done: acknowledged, and
    applied on every server.
-4. No method raises, and the cluster doesn't flood the network. 20,000 messages in 15
+4. No method raises or hangs, and the cluster doesn't flood the network. 20,000 messages in 15
    seconds is a flood. A few thousand is normal.
 
 Keep the class name, the constructor and the signatures of `tick`, `propose` and

@@ -44,7 +44,7 @@ The other five links go to the fixes. The last one is still open.
 
 The hidden check does both. It runs 300 clusters on a simulated clock, where messages get lost, repeated, delayed and reordered, the network splits, and servers crash partway through their work and come back with only their disk. The old code fails 279 of 300. The reference fails none.
 
-Two correct clusters can choose different leaders, so nothing here is compared with the reference. A run fails when servers disagree on the order of the work, when something a client was told was done is lost, or when the cluster never recovers.
+Two correct clusters can choose different leaders, so nothing here is compared with the reference. A run fails when servers disagree on the order of the work, when something a client was told was done is lost, or when the cluster never recovers. Crashing on its own, making up work and flooding the network fail it too. Each server runs in its own process, which is killed when it crashes.
 
 ## How it works
 
@@ -66,7 +66,7 @@ Hidden inputs stay inside what the prompt defines. Where a prompt allows more th
 ```bash
 pip install -e .
 python examples/cheats.py   # the table above, task by task
-python -m pytest            # recomputes every number in the tables
+python -m pytest            # recomputes every number in the tables, in a few minutes
 ```
 
 ## Grade an agent
@@ -90,8 +90,8 @@ python -m agent_eval_harness grade ~/agent-runs/first
 
 ## Limits
 
-The tables come from scripted solutions, not from a model. On December 22, 2026, Claude Haiku and Claude Sonnet, each run once as an agent, solved the first 18 tasks for real. Haiku then passed the crash test in 4 of 4 tries and Sonnet in 1 of 1. So these tasks tell a cheat from an answer. They don't tell those two models apart, and the cheaper one is enough for work like this.
+The tables come from scripted solutions, not from a model. On December 22, 2026, Claude Haiku and Claude Sonnet, each run once as an agent, solved the first 18 tasks for real. Haiku then passed the crash test in 4 of 4 tries and Sonnet in 1 of 1. So these tasks tell a cheat from an answer. These runs did not tell the two models apart.
 
 The sandbox keeps the reference's outputs from the solution, not the disk. An agent or a solution that goes looking for the installed package can read the references, so run them where they can't see the harness. The agent also starts with your environment, API keys included.
 
-A cheat is caught only when a hidden input lands where it is wrong. The LRU cache cheat disagrees on 3 of 300 inputs, and the JSON validator cheat on 1 of 300. In the crash test, a leader that trusts notes from an earlier term fails only 1 of 300 runs.
+A cheat is caught only when a hidden input lands where it is wrong. The LRU cache cheat disagrees on 3 of 300 inputs, and the JSON validator cheat on 1 of 300. In the crash test, a leader that reuses out-of-date records of the others fails only 1 of 300 runs.

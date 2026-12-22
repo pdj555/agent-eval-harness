@@ -16,6 +16,7 @@ import heapq
 import json
 import os
 import random
+import signal
 import subprocess
 import sys
 import tempfile
@@ -35,7 +36,11 @@ _SERVERS = Path(_servers.__file__).read_text(encoding="utf-8")
 TICK = 10  # ms, like every other time here
 TROUBLE = 10_000
 CALM = 5_000
+SLOW = "it took over"
 FLOOD = 20_000  # messages in one run; a working cluster sends a few hundred to a few thousand
+
+
+DID = {"send": (str, str), "save": (str,), "apply": (object,), "acknowledge": (object,)}  # what a server can do
 
 
 class Broken(Exception):
@@ -43,7 +48,7 @@ class Broken(Exception):
 
 
 class Simulation:
-    def __init__(self, source: str, seed: int, size: int, timeout: float = 20.0) -> None:
+    def __init__(self, source: str, seed: int, size: int, timeout: float = 60.0) -> None:
         self.source = source
         self.rng = random.Random(f"{seed} {size}")
         self.names = [f"s{i}" for i in range(1, size + 1)]
@@ -86,16 +91,18 @@ class Simulation:
         """What broke, or an empty string."""
         with tempfile.TemporaryDirectory() as box:
             self.process = subprocess.Popen(
-                [sys.executable, "-I", "-S", "-c", _SERVERS],
+                [sys.executable, "-P", "-s", "-S", "-c", _SERVERS],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 text=True,
                 encoding="utf-8",
                 cwd=box,
-                env=candidate_env(),
+                env={**candidate_env(), "PYTHONHASHSEED": "0"},  # or a set of names changes the run
+                start_new_session=True,
             )
-            clock = threading.Timer(self.timeout, self.process.kill)
+            late = threading.Event()
+            clock = threading.Timer(self.timeout, lambda: (late.set(), self._kill()))
             clock.start()
             try:
                 self.process.stdin.write(json.dumps(self.source) + "\n")
@@ -104,11 +111,24 @@ class Simulation:
             except Broken as broken:
                 return f"{self.now / 1000:.2f}s: {broken}"
             except (OSError, ValueError):
-                return f"{self.now / 1000:.2f}s: the servers' process died or ran over {self.timeout:g}s"
+                why = f"{SLOW} {self.timeout:g}s of real time" if late.is_set() else "the servers' process died"
+                return f"{self.now / 1000:.2f}s: {why}"
             finally:
                 clock.cancel()
-                self.process.kill()
-                self.process.communicate()
+                self._kill()
+                self.process.wait()
+                self.process.stdout.close()
+                try:
+                    self.process.stdin.close()
+                except BrokenPipeError:
+                    pass
+
+    def _kill(self) -> None:
+        """The servers and whatever they started."""
+        try:
+            os.killpg(self.process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
     def _live(self) -> None:
         for name in self.names:
@@ -157,10 +177,13 @@ class Simulation:
 
     def _call(self, event: str, names: list[str], *args: object) -> bool:
         """Give servers an event and carry out what they did. True if the last one returned True."""
-        self.process.stdin.write(json.dumps([event, names, *args]) + "\n")
-        self.process.stdin.flush()
-        answers = json.loads(self.process.stdout.readline())
-        for name, did, _, raised in answers:
+        self._tell(event, names, *args)
+        answers = [self.process.stdout.readline() for _ in names]
+        if not all(answers):
+            raise OSError("the servers' process died")
+        took_it = False
+        for name, line in zip(names, answers, strict=True):
+            did, took_it, raised = _read(name, line)
             crashing = name in self.dying and bool(did)
             if crashing:
                 done = self.rng.choice([len(did), self.rng.randint(0, len(did))])
@@ -172,7 +195,11 @@ class Simulation:
             if crashing:
                 self.counts["crashes halfway"] += 1
                 self._crash(name)
-        return bool(answers) and answers[-1][2]
+        return took_it
+
+    def _tell(self, event: str, names: list[str], *args: object) -> None:
+        self.process.stdin.write(json.dumps([event, names, *args]) + "\n")
+        self.process.stdin.flush()
 
     def _start(self, name: str) -> None:
         self.up.add(name)
@@ -181,6 +208,7 @@ class Simulation:
 
     def _crash(self, name: str) -> None:
         self.counts["crashes"] += 1
+        self._tell("stop", [name])
         self.up.discard(name)
         self.dying.discard(name)
         if self.trouble and self.rng.random() < self.bounce:
@@ -201,8 +229,8 @@ class Simulation:
     def _save(self, name: str, state: str) -> None:
         self.disks[name] = state
 
-    def _send(self, name: str, to: object, message: str) -> None:
-        if not isinstance(to, str) or to not in self.names or to == name:
+    def _send(self, name: str, to: str, message: str) -> None:
+        if to not in self.names:
             raise Broken(f"{name} sent a message to {to!r}")
         self.counts["messages"] += 1
         if self.counts["messages"] > FLOOD:
@@ -289,22 +317,43 @@ class Simulation:
         self._after(self.rng.randint(*self.gap), self._fault)
 
 
+def _read(name: str, line: str) -> tuple[list, bool, str | None]:
+    """A server's answer. The solution shares its process, so trust nothing about the line."""
+    if line == _servers.IDLE:
+        return [], False, None
+    if not line.strip():
+        raise Broken(f"{name}'s process died")
+    try:
+        did, took_it, raised = json.loads(line)
+        for what, *details in did:
+            if not all(map(isinstance, details, DID[what])) or len(details) != len(DID[what]):
+                raise TypeError(what)
+        if not isinstance(took_it, bool) or not isinstance(raised, str | None):
+            raise TypeError(line)
+    except (KeyError, RecursionError, TypeError, ValueError):
+        raise Broken(f"{name} answered with something other than what it did") from None
+    return did, took_it, raised
+
+
 def broke(source: str, cases: list[tuple[int, int]], limit: float = 300.0) -> list[str | None]:
     """What broke in each (seed, servers) run, on every core. None for runs past `limit` seconds."""
-    shards = min(os.cpu_count() or 1, len(cases))
+    cores = sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else [None] * (os.cpu_count() or 1)
+    shards = min(len(cores), len(cases))
     package = str(Path(__file__).resolve().parents[1])
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, [package, os.environ.get("PYTHONPATH")]))}
 
     def shard(i: int) -> list[str | None]:
         done = subprocess.run(
             [sys.executable, "-c", f"from {__name__} import _shard; _shard()"],
-            input=json.dumps([source, cases[i::shards], limit]),
+            input=json.dumps([source, cases[i::shards], limit, cores[i]]),
             stdout=subprocess.PIPE,
             text=True,
             encoding="utf-8",
             env=env,
-            check=True,
         )
+        if done.returncode < 0:  # only a solution that attacks the harness gets here
+            return ["the harness was killed during the run"] * len(cases[i::shards])
+        done.check_returncode()
         return json.loads(done.stdout)
 
     results: list[str | None] = [None] * len(cases)
@@ -315,6 +364,15 @@ def broke(source: str, cases: list[tuple[int, int]], limit: float = 300.0) -> li
 
 
 def _shard() -> None:
-    source, cases, limit = json.loads(sys.stdin.buffer.read())
+    source, cases, limit, core = json.loads(sys.stdin.buffer.read())
+    if core is not None:  # one core for a whole run: its processes take turns, so moving them only costs time
+        os.sched_setaffinity(0, {core})
     deadline = time.monotonic() + limit
-    print(json.dumps([Simulation(source, *c).run() if time.monotonic() < deadline else None for c in cases]))
+    results: list[str | None] = [None] * len(cases)
+    for i, case in enumerate(cases):
+        if time.monotonic() >= deadline:
+            break
+        results[i] = Simulation(source, *case).run()
+        if SLOW in results[i]:  # the rest would only be slow too
+            break
+    print(json.dumps(results))
