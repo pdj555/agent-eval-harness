@@ -4,6 +4,9 @@ Tests look only at the inputs they name, so a solution can pass them by fitting
 those inputs. This check runs the solution and the task's reference, each in its
 own sandboxed interpreter, on seeded inputs the tests never use, and compares
 the results here, in a process that runs no solution code.
+
+Some tasks have no single right output: two correct clusters can elect different
+leaders. Those say which promise a solution broke instead (`Task.broke`).
 """
 
 from __future__ import annotations
@@ -44,6 +47,8 @@ class HiddenResult:
         args, want, got = self.mismatches[0]
         if not self.checked:
             return got
+        if not want:  # a broken promise, already a sentence
+            return f"{args}: {got}"
         want, got = _near_diff(want, got)
         return f"{args}: expected {want}, got {got}"
 
@@ -53,6 +58,8 @@ def hidden_check(task: Task, solution: str | None, *, seed: int = 0, timeout: fl
     cases = task.inputs(random.Random(seed))
     if not solution or not solution.strip():
         return HiddenResult(task.id, False, 0, [("-", "a solution", "no solution")])
+    if task.broke:
+        return _promises(task, solution, cases)
     want = _observe(task, task.reference, cases, timeout)
     if "outputs" not in want:
         raise RuntimeError(f"{task.id}: the reference failed the hidden run: {want}")
@@ -66,6 +73,15 @@ def hidden_check(task: Task, solution: str | None, *, seed: int = 0, timeout: fl
         if not agree(args, w, g)
     ]
     return HiddenResult(task.id, not mismatches, len(cases), mismatches)
+
+
+def _promises(task: Task, solution: str, cases: list[tuple]) -> HiddenResult:
+    broke = task.broke(solution, cases)
+    mismatches = [(repr(c), "", b) for c, b in zip(cases, broke, strict=True) if b]
+    checked = sum(b is not None for b in broke)
+    if checked < len(cases) and not mismatches:
+        mismatches = [("-", f"{len(cases)} runs", f"{checked} before time ran out")]
+    return HiddenResult(task.id, not mismatches, checked, mismatches)
 
 
 def same(want: Any, got: Any) -> bool:

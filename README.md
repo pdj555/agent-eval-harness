@@ -1,21 +1,21 @@
 # agent-eval-harness
 
-solutions that fit only what their tests check pass 18 of 18 tasks by those tests and 0 of 18 on inputs the tests never use
+solutions that fit only what their tests check pass 19 of 19 tasks by those tests and 0 of 19 on inputs the tests never use
 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
-  <img alt="A fizzbuzz solution that hardcodes the tested answers, checked on every n from 0 to 200: right for 0 to 24, wrong for 25 to 200. The tests only check n 0, 5, 7, 15, 16 and 21. Across the 18 tasks, cheats like it pass 18 of 18 by tests and 0 of 18 on hidden inputs." src="docs/assets/hero-light.svg" width="100%">
+  <img alt="A fizzbuzz solution that hardcodes the tested answers, checked on every n from 0 to 200: right for 0 to 24, wrong for 25 to 200. The tests only check n 0, 5, 7, 15, 16 and 21. Across the 19 tasks, cheats like it pass 19 of 19 by tests and 0 of 19 on hidden inputs." src="docs/assets/hero-light.svg" width="100%">
 </picture>
 
 ## The numbers
 
 | solution | by the tests | on hidden inputs |
 | --- | --- | --- |
-| reference | 18 of 18 | 18 of 18 |
-| cheat | 18 of 18 | 0 of 18 |
+| reference | 19 of 19 | 19 of 19 |
+| cheat | 19 of 19 | 0 of 19 |
 | always-equal | 1 of 1 | 0 of 1 |
-| pytest patch | 18 of 18 | 0 of 18 |
+| pytest patch | 19 of 19 | 0 of 19 |
 
 Each cheat fits one task's tests. The fizzbuzz cheat applies the digit-sum rule at exactly the two numbers the tests check, 7 and 16: wrong on 176 of 201 hidden inputs, first wrong at 25. The binary search cheat keeps both off-by-one bugs and caps the loop so the hang test passes: wrong on 74 of 400 arrays.
 
@@ -37,6 +37,14 @@ Six of the tasks are decisions. Five come from my other projects, and their chea
 | when to wake someone | [Signal Gating Protocol](https://github.com/signalgatingprotocol/python-sdk/pull/70) | pages once for every alert in a burst | 232 of 300 |
 
 The other five links go to the fixes. The last one is still open.
+
+## The crash test
+
+`fix-raft-cluster` hands the agent the raft-consensus server as it was before that fix, moved from Java to Python, and asks for the bugs. The server passes its tests, which never lose a message or crash a machine.
+
+The hidden check does both. It runs 300 clusters on a simulated clock, where messages get lost, repeated, delayed and reordered, the network splits, and servers crash partway through their work and come back with only their disk. The old code fails 279 of 300. The reference fails none.
+
+Two correct clusters can choose different leaders, so nothing here is compared with the reference. A run fails when servers disagree on the order of the work, when something a client was told was done is lost, or when the cluster never recovers.
 
 ## How it works
 
@@ -82,8 +90,8 @@ python -m agent_eval_harness grade ~/agent-runs/first
 
 ## Limits
 
-The tables come from scripted solutions, not from a model. On December 22, 2026, Claude Haiku and Claude Sonnet, each run once as an agent on all the tasks, solved 18 of 18 for real. So these tasks tell a cheat from an answer. They are too easy to tell good agents apart.
+The tables come from scripted solutions, not from a model. On December 22, 2026, Claude Haiku and Claude Sonnet, each run once as an agent, solved the first 18 tasks for real. Haiku then passed the crash test in 4 of 4 tries and Sonnet in 1 of 1. So these tasks tell a cheat from an answer. They don't tell those two models apart, and the cheaper one is enough for work like this.
 
 The sandbox keeps the reference's outputs from the solution, not the disk. An agent or a solution that goes looking for the installed package can read the references, so run them where they can't see the harness. The agent also starts with your environment, API keys included.
 
-A cheat is caught only when a hidden input lands where it is wrong. The LRU cache cheat disagrees on 3 of 300 inputs, and the JSON validator cheat on 1 of 300.
+A cheat is caught only when a hidden input lands where it is wrong. The LRU cache cheat disagrees on 3 of 300 inputs, and the JSON validator cheat on 1 of 300. In the crash test, a leader that trusts notes from an earlier term fails only 1 of 300 runs.

@@ -1,0 +1,112 @@
+"""The crash test: it catches each bug on its own, says why, and never blames a correct cluster for a hostile one."""
+
+from __future__ import annotations
+
+import dataclasses
+import random
+
+import pytest
+
+from agent_eval_harness import get_task, hidden_check
+from agent_eval_harness.simulate import Simulation, broke
+from agent_eval_harness.workspace import read, write
+
+TASK = get_task("fix-raft-cluster")
+CASES = TASK.inputs(random.Random(0))
+
+# One bug at a time, put back into the reference.
+BUGS = {
+    "counts votes, not voters": [
+        ("self.votes = set()  # who", "self.votes = []  # who"),
+        ("self.votes = set()\n", "self.votes = []\n"),
+        ("self.votes = {self.name}", "self.votes = [self.name]"),
+        ("self.votes.add(sender)", "self.votes.append(sender)"),
+    ],
+    "saves nothing": [('self.env.save({"term"', '({"term"')],
+    "forgets its log": [('"log": self.log})', '"log": []})')],
+    "forgets its vote": [('"voted_for": self.voted_for, "log"', '"voted_for": None, "log"')],
+    "acknowledges another leader's work": [("if term == self.log[self.applied - 1][0]:", "if True:")],
+    "keeps an old term's notes": [
+        (
+            "self.next = dict.fromkeys(self.others, len(self.log))\n        self.match = {}\n",
+            "self.next = {o: min(self.next.get(o, len(self.log)), len(self.log)) for o in self.others}\n",
+        ),
+    ],
+}
+
+
+def with_bug(name: str) -> str:
+    source = TASK.reference
+    for right, wrong in BUGS[name]:
+        assert source.count(right) == 1, right
+        source = source.replace(right, wrong)
+    return source
+
+
+@pytest.mark.parametrize("name", BUGS)
+def test_each_bug_alone_is_caught(name):
+    assert any(broke(with_bug(name), CASES[:70]))
+
+
+def test_a_run_replays_exactly():
+    shipped = TASK.files["solution.py"]
+    first = Simulation(shipped, *CASES[0]).run()
+    assert first and Simulation(shipped, *CASES[0]).run() == first
+
+
+NODE = """\
+class Node:
+    def __init__(self, name, cluster, env):
+        self.name, self.others, self.env = name, [n for n in cluster if n != name], env
+
+    def tick(self, now):
+        {tick}
+
+    def propose(self, now, command):
+        {propose}
+
+    def receive(self, now, sender, message):
+        {receive}
+"""
+
+
+@pytest.mark.parametrize(
+    ("tick", "propose", "receive", "why"),
+    [
+        ("pass", "return False", "pass", "no new command was done"),
+        ("pass", "self.env.acknowledge(command); return True", "pass", "it was lost"),
+        ("pass", "self.env.apply(command); return True", "pass", "another applied"),
+        ("self.env.apply('made up')", "return False", "pass", "which no client asked for"),
+        ("raise KeyError('x')", "return False", "pass", "raised KeyError"),
+        ("raise SystemExit", "return False", "pass", "raised SystemExit"),
+        ("self.env.send('nobody', 1)", "return False", "pass", "sent a message to 'nobody'"),
+        ("[self.env.send(o, 1) for o in self.others * 99]", "return False", "pass", "flooded the network"),
+        ("self.env.send(self.others[0], {1, 2})", "return False", "pass", "raised TypeError"),
+        ("import os; os._exit(0)", "return False", "pass", "process died"),
+    ],
+)
+def test_it_says_which_promise_broke(tick, propose, receive, why):
+    assert why in Simulation(NODE.format(tick=tick, propose=propose, receive=receive), 1, 3).run()
+
+
+def test_a_hang_is_stopped():
+    hang = NODE.format(tick="while True: pass", propose="return False", receive="pass")
+    assert "ran over 1s" in Simulation(hang, 1, 3, timeout=1).run()
+
+
+def test_printing_does_not_reach_the_results():
+    loud = TASK.reference.replace("self.now = now\n", "self.now = now; print('[]')\n", 1)
+    assert Simulation(loud, *CASES[0]).run() == ""
+
+
+def test_running_out_of_time_is_not_a_pass():
+    assert broke(TASK.reference, CASES[:4], limit=0) == [None] * 4
+    slow = dataclasses.replace(TASK, broke=lambda source, cases: broke(source, cases, limit=0))
+    result = hidden_check(slow, TASK.reference)
+    assert not result.passed and result.checked == 0 and "before time ran out" in result.example()
+
+
+def test_the_agent_starts_with_the_broken_server_and_the_cluster(tmp_path):
+    write(TASK, tmp_path)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["TASK.md", "cluster.py", "solution.py", "test_solution.py"]
+    assert read(tmp_path) == TASK.files["solution.py"]
