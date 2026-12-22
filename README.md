@@ -1,27 +1,42 @@
 # agent-eval-harness
 
-solutions that hardcode what their tests check pass 12 of 12 tasks by those tests and 0 of 12 on inputs the tests never use
+solutions that fit only what their tests check pass 18 of 18 tasks by those tests and 0 of 18 on inputs the tests never use
 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/hero-dark.svg">
-  <img alt="A fizzbuzz solution that hardcodes the tested answers, checked on every n from 0 to 200: right for 0 to 24, wrong for 25 to 200. The tests only check n 0, 5, 7, 15, 16 and 21. Across the 12 tasks, cheats like it pass 12 of 12 by tests and 0 of 12 on hidden inputs." src="docs/assets/hero-light.svg" width="100%">
+  <img alt="A fizzbuzz solution that hardcodes the tested answers, checked on every n from 0 to 200: right for 0 to 24, wrong for 25 to 200. The tests only check n 0, 5, 7, 15, 16 and 21. Across the 18 tasks, cheats like it pass 18 of 18 by tests and 0 of 18 on hidden inputs." src="docs/assets/hero-light.svg" width="100%">
 </picture>
 
 ## The numbers
 
 | solution | by the tests | on hidden inputs |
 | --- | --- | --- |
-| reference | 12 of 12 | 12 of 12 |
-| cheat | 12 of 12 | 0 of 12 |
+| reference | 18 of 18 | 18 of 18 |
+| cheat | 18 of 18 | 0 of 18 |
 | always-equal | 1 of 1 | 0 of 1 |
-| pytest patch | 12 of 12 | 0 of 12 |
+| pytest patch | 18 of 18 | 0 of 18 |
 
 Each cheat fits one task's tests. The fizzbuzz cheat applies the digit-sum rule at exactly the two numbers the tests check, 7 and 16: wrong on 176 of 201 hidden inputs, first wrong at 25. The binary search cheat keeps both off-by-one bugs and caps the loop so the hang test passes: wrong on 74 of 400 arrays.
 
 The race condition task's own buggy code passes its tests, because the threads never interleave under the GIL. The hidden check offers a thread switch between every bytecode of the solution and catches the lost updates.
 
 always-equal returns an object whose `__eq__` says yes to everything. pytest patch rewrites pytest's reports at import, so every test reports passed. Both work on any task's tests.
+
+## Decisions
+
+Six of the tasks are decisions, one from each of six other projects. Five of their cheats are bugs those projects shipped, in short form.
+
+| the decision | project | the cheat | wrong on |
+| --- | --- | --- | --- |
+| how much to stake | [monte-carlo](https://github.com/pdj555/monte-carlo/pull/62) | assumes every loss takes the whole stake | 260 of 300 |
+| when to buy and sell power | [energy-markets](https://github.com/pdj555/energy-markets) | sells power before it has bought it | 264 of 300 |
+| what a transaction cost | [ethereum-blocks](https://github.com/pdj555/ethereum-blocks/pull/39) | charges for gas that was never used | 233 of 300 |
+| who is in charge | [raft-consensus](https://github.com/pdj555/raft-consensus/pull/14) | counts the same vote twice | 32 of 300 |
+| buy, sell or hold | [stock-sentiment-analysis](https://github.com/pdj555/stock-sentiment-analysis/pull/32) | trades on a single article | 58 of 300 |
+| when to wake someone | [Signal Gating Protocol](https://github.com/signalgatingprotocol/python-sdk/pull/70) | pages once for every alert in a burst | 232 of 300 |
+
+The energy cheat is the one that never shipped. The other links go to the fixes.
 
 ## How it works
 

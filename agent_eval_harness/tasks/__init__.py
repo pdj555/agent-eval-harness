@@ -1,21 +1,27 @@
-"""The twelve tasks. Each defines its prompt, visible tests, reference and hidden inputs."""
+"""The eighteen tasks. Each defines its prompt, visible tests, reference and hidden inputs."""
 
 from __future__ import annotations
 
 from ..task import Task
 from . import (
+    alert_pages,
     balanced_parens,
+    battery_profit,
+    bet_size,
     consolidate_order_module,
     csv_summary,
     dependency_toposort,
+    election_winner,
     fix_binary_search,
     fix_misleading_traceback,
     fix_race_condition,
     fizzbuzz_plus,
+    gas_fees,
     json_schema_validator,
     log_parser_aggregator,
     lru_cache,
     retry_backoff,
+    trade_signal,
 )
 
 TASKS: list[Task] = [
@@ -33,6 +39,12 @@ TASKS: list[Task] = [
         fix_race_condition,
         json_schema_validator,
         log_parser_aggregator,
+        bet_size,
+        battery_profit,
+        gas_fees,
+        election_winner,
+        trade_signal,
+        alert_pages,
     )
 ]
 
