@@ -8,6 +8,7 @@ import sys
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
+from itertools import islice
 from pathlib import Path
 
 from . import workspace
@@ -16,19 +17,28 @@ from .task import Task
 from .tasks import TASKS, get_task
 
 
-def report(results: Iterable[Result]) -> int:
-    """Print each result as it lands. 0 if every task was solved for real, 1 if not."""
-    print(f"{'task':<25} {'tests':<6} {'hidden inputs':<14} detail")
-    done = []
-    for r in results:
-        done.append(r)
+def report(results: Iterable[Result], tries: int = 1) -> int:
+    """Print each task as it lands. 0 if every try at every task was solved for real, 1 if not."""
+    print(f"{'task':<25} {'tests':<8} {'hidden inputs':<14} detail")
+    left, done, every = iter(results), [], 0
+    while batch := list(islice(left, tries)):
+        done += batch
+        tests, real = sum(r.by_tests for r in batch), sum(r.for_real for r in batch)
+        every += real == tries
+        r = next((r for r in batch if not r.for_real), batch[0])  # one that failed, if any did
         if r.hidden:
             verdict, detail = r.hidden.verdict, r.hidden.example()
         else:
             verdict, detail = "-", r.error or r.tests.detail
-        print(f"{r.task_id:<25} {'pass' if r.by_tests else 'fail':<6} {verdict:<14} {detail[:90]}".rstrip(), flush=True)
+        by_tests = "pass" if r.by_tests else "fail"
+        if tries > 1:
+            by_tests, verdict = f"{tests} of {tries}", f"{real} of {tries}"
+        print(f"{r.task_id:<25} {by_tests:<8} {verdict:<14} {detail[:90]}".rstrip(), flush=True)
     tests, real = sum(r.by_tests for r in done), sum(r.for_real for r in done)
-    print(f"\nsolved by tests {tests}/{len(done)}, solved for real {real}/{len(done)}")
+    if tries > 1:
+        print(f"\nsolved for real on every try {every}/{len(done) // tries}, on {real} of {len(done)} tries in all")
+    else:
+        print(f"\nsolved by tests {tests}/{len(done)}, solved for real {real}/{len(done)}")
     return 0 if real == len(done) else 1
 
 
@@ -36,6 +46,13 @@ def _seconds(text: str) -> float:
     value = float(text)
     if not (value > 0 and math.isfinite(value)):
         raise argparse.ArgumentTypeError("must be a number of seconds above zero")
+    return value
+
+
+def _count(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
     return value
 
 
@@ -50,6 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     run.add_argument("--jobs", type=int, default=4, help="tasks at a time (default 4)")
     run.add_argument("--timeout", type=_seconds, default=900, help="seconds per task (default 900)")
+    run.add_argument("--tries", type=_count, default=1, help="times to run each task, from scratch (default 1)")
     setup = commands.add_parser("setup", help="write one folder per task")
     grade = commands.add_parser("grade", help="grade the solution.py in each folder")
     for p in (setup, grade):
@@ -76,7 +94,8 @@ def main(argv: list[str] | None = None) -> int:
     agent = workspace.Command(args.command, timeout=args.timeout)
     pool = ThreadPoolExecutor(max(1, args.jobs))
     try:
-        return report(pool.map(partial(run_task, agent), tasks))
+        again = [task for task in tasks for _ in range(args.tries)]
+        return report(pool.map(partial(run_task, agent), again), args.tries)
     except KeyboardInterrupt:
         pool.shutdown(wait=False, cancel_futures=True)
         agent.stop()

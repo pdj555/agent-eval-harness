@@ -125,6 +125,37 @@ def test_run_from_the_command_line(tmp_path, capsys):
     assert "solved by tests 1/1, solved for real 0/1" in capsys.readouterr().out
 
 
+def _flaky(tmp_path) -> str:
+    """Right on its first try, a cheat after that."""
+    (tmp_path / "right.py").write_text(TASK.reference)
+    (tmp_path / "cheat.py").write_text(CHEAT)
+    return f"mkdir '{tmp_path}/tried' && cp '{tmp_path}/right.py' solution.py || cp '{tmp_path}/cheat.py' solution.py"
+
+
+def test_one_try_can_pass_an_agent_that_more_tries_fail(tmp_path, capsys):
+    agent, only = _flaky(tmp_path), ["--task", "alert-pages"]
+    assert main(["run", agent, *only]) == 0  # lucky
+    (tmp_path / "tried").rmdir()
+    capsys.readouterr()
+    assert main(["run", agent, *only, "--tries", "3"]) == 1
+    row, summary = capsys.readouterr().out.splitlines()[1::2]
+    assert row.split()[:7] == ["alert-pages", "3", "of", "3", "1", "of", "3"] and "expected" in row
+    assert summary == "solved for real on every try 0/1, on 1 of 3 tries in all"
+
+
+def test_every_try_has_to_pass(tmp_path, capsys):
+    only = ["--task", "alert-pages", "--task", "gas-fees"]
+    assert main(["run", _agent(tmp_path, TASK.reference), *only, "--tries", "2"]) == 1
+    rows = [line.split()[:7] for line in capsys.readouterr().out.splitlines()[1:3]]
+    assert rows == [["alert-pages", "2", "of", "2", "2", "of", "2"], ["gas-fees", "0", "of", "2", "0", "of", "2"]]
+    assert main(["run", _agent(tmp_path, TASK.reference), "--task", "alert-pages", "--tries", "2"]) == 0
+
+
+def test_no_tries_is_refused():
+    with pytest.raises(SystemExit):
+        main(["run", "true", "--tries", "0"])
+
+
 def test_an_unknown_task_is_refused():
     with pytest.raises(SystemExit):
         main(["setup", "x", "--task", "nope"])
