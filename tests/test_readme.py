@@ -2,42 +2,41 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
+
+from scores import result, table
+from test_raft import OLD_NOTES, with_bug
 
 from agent_eval_harness import get_task, hidden_check, verify
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "examples"))
-
-from cheats import CHEATS, rows, score  # noqa: E402
-
-README = (ROOT / "README.md").read_text()
+README = (Path(__file__).resolve().parents[1] / "README.md").read_text()
 
 
 def _mismatches(task_id: str) -> str:
-    result = hidden_check(get_task(task_id), CHEATS[task_id])
+    return _wrong(result("cheat", task_id).hidden)
+
+
+def _wrong(result) -> str:
     return f"{len(result.mismatches)} of {result.checked}"
 
 
 def test_table():
-    for name, solutions, tasks in rows():
-        tests, real, _ = score(solutions, tasks)
-        n = len(tasks)
+    for name, (tests, real, results) in table().items():
+        n = len(results)
         row = f"| {name} | {tests} of {n} | {real} of {n} |"
         assert row in README, row
 
 
 def test_headline():
-    tests, real, _ = score(CHEATS, [get_task(t) for t in CHEATS])
-    n = len(CHEATS)
+    tests, real, results = table()["cheat"]
+    n = len(results)
     assert f"pass {tests} of {n} tasks by those tests and {real} of {n} on inputs" in README
     assert f"Across the {n} tasks, cheats like it pass {tests} of {n} by tests and {real} of {n} on hidden" in README
 
 
 def test_fizzbuzz_and_binary_search():
     assert f"wrong on {_mismatches('fizzbuzz-plus')} hidden inputs" in README
-    first = hidden_check(get_task("fizzbuzz-plus"), CHEATS["fizzbuzz-plus"]).mismatches[0][0]
+    first = result("cheat", "fizzbuzz-plus").hidden.mismatches[0][0]
     assert first == "(25,)" and "first wrong at 25" in README
     assert f"wrong on {_mismatches('fix-binary-search')} arrays" in README
 
@@ -56,6 +55,12 @@ def test_decisions():
     for task_id, decision in DECISIONS.items():
         (row,) = (line for line in README.splitlines() if line.startswith(f"| {decision} |"))
         assert row.endswith(f"| {_mismatches(task_id)} |"), row
+
+
+def test_crash_test():
+    assert f"The old code fails {_mismatches('fix-raft-cluster')}. The reference fails none." in README
+    notes = hidden_check(get_task("fix-raft-cluster"), with_bug(OLD_NOTES))
+    assert f"out-of-date records of the others fails only {_wrong(notes)} runs" in README
 
 
 def test_the_race_tasks_own_buggy_code_passes_its_tests():

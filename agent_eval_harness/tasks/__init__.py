@@ -1,4 +1,4 @@
-"""The eighteen tasks. Each defines its prompt, visible tests, reference and hidden inputs."""
+"""The nineteen tasks. Each defines its prompt, visible tests, reference and hidden inputs."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from . import (
     fix_binary_search,
     fix_misleading_traceback,
     fix_race_condition,
+    fix_raft_cluster,
     fizzbuzz_plus,
     gas_fees,
     json_schema_validator,
@@ -45,6 +46,7 @@ TASKS: list[Task] = [
         election_winner,
         trade_signal,
         alert_pages,
+        fix_raft_cluster,
     )
 ]
 

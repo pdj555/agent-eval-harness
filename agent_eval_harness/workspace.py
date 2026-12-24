@@ -25,10 +25,11 @@ cover. Work only in this folder.
 
 
 def write(task: Task, folder: Path) -> None:
-    """Set the folder up: the task and its visible tests, nothing about how it is graded."""
+    """Set the folder up: the task, its files and its visible tests, nothing about how it is graded."""
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "TASK.md").write_text(INSTRUCTIONS.format(prompt=task.prompt), encoding="utf-8")
-    (folder / "test_solution.py").write_text(task.tests, encoding="utf-8")
+    instructions = INSTRUCTIONS.format(prompt=task.prompt)
+    for name, text in {**task.files, "TASK.md": instructions, "test_solution.py": task.tests}.items():
+        (folder / name).write_text(text, encoding="utf-8")
 
 
 def read(folder: Path) -> str | None:

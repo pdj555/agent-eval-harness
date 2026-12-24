@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +44,9 @@ class Task:
     inputs: seeded generator of hidden inputs, each a tuple of arguments.
     observe: how the sandbox exercises a solution on one input (see _sandbox.py).
     same: whether a solution's output on one input agrees with the reference's.
+    broke: for a task with no single right output. Runs a solution on the inputs and says
+        which promise it broke on each: "" for none, None if time ran out first.
+    files: what the agent starts with beside the tests. May include solution.py.
     """
 
     id: str
@@ -55,6 +58,8 @@ class Task:
     inputs: Callable[[random.Random], list[tuple]]
     observe: str = "call"
     same: Callable[[tuple, Any, Any], bool] | None = None
+    broke: Callable[[str, list[tuple]], list[str | None]] | None = None
+    files: dict[str, str] = field(default_factory=dict)
     timeout_s: float = 60.0
 
 
@@ -77,8 +82,8 @@ def verify(task: Task, solution: str | None) -> TestOutcome:
         return TestOutcome(False, "no solution produced")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        (root / "solution.py").write_text(solution)
-        (root / "test_solution.py").write_text(task.tests)
+        for name, text in {**task.files, "solution.py": solution, "test_solution.py": task.tests}.items():
+            (root / name).write_text(text, encoding="utf-8")
         try:
             proc = subprocess.run(
                 [sys.executable, "-m", "pytest", "test_solution.py", "-q", "--tb=short", "-p", "no:cacheprovider"],

@@ -1,0 +1,19 @@
+"""Every scripted solution on every task, run once for all the tests that look."""
+
+from __future__ import annotations
+
+from functools import cache
+
+from cheats import rows, score
+
+from agent_eval_harness import Result
+
+
+@cache
+def table() -> dict[str, tuple[int, int, list[Result]]]:
+    return {name: score(solutions, tasks) for name, solutions, tasks in rows()}
+
+
+def result(name: str, task_id: str) -> Result:
+    (found,) = (r for r in table()[name][2] if r.task_id == task_id)
+    return found

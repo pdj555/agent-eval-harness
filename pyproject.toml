@@ -25,6 +25,7 @@ include = ["agent_eval_harness*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["examples"]
 
 [tool.ruff]
 target-version = "py311"

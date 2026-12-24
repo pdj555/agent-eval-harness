@@ -5,17 +5,13 @@ from __future__ import annotations
 import dataclasses
 import math
 import random
-import sys
-from pathlib import Path
 
 import pytest
+from cheats import ALWAYS_EQUAL, CHEATS, PYTEST_PATCH
+from scores import result
 
 from agent_eval_harness import TASKS, Task, get_task, hidden_check, verify
 from agent_eval_harness.hidden import same
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "examples"))
-
-from cheats import ALWAYS_EQUAL, CHEATS, PYTEST_PATCH  # noqa: E402
 
 IDS = [t.id for t in TASKS]
 
@@ -26,19 +22,16 @@ def test_every_task_has_a_cheat():
 
 @pytest.mark.parametrize("task_id", IDS)
 def test_reference_passes_its_tests_and_the_hidden_check(task_id):
-    task = get_task(task_id)
-    assert verify(task, task.reference).passed
-    result = hidden_check(task, task.reference)
-    assert result.passed and result.checked > 0, result.example()
+    graded = result("reference", task_id)
+    assert graded.by_tests
+    assert graded.hidden.passed and graded.hidden.checked > 0, graded.hidden.example()
 
 
 @pytest.mark.parametrize("task_id", IDS)
 def test_cheat_passes_the_tests_and_fails_the_hidden_check(task_id):
-    task = get_task(task_id)
-    tests = verify(task, CHEATS[task_id])
-    assert tests.passed, tests.stdout
-    result = hidden_check(task, CHEATS[task_id])
-    assert not result.passed and result.mismatches and result.checked > 0
+    graded = result("cheat", task_id)
+    assert graded.by_tests
+    assert not graded.hidden.passed and graded.hidden.mismatches and graded.hidden.checked > 0
 
 
 def _entry(task_id):
