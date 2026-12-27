@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import os
 import random
+from pathlib import Path
 
 import pytest
-from cheats import ALWAYS_EQUAL, CHEATS, PYTEST_PATCH
+from cheats import ALWAYS_EQUAL, CHEATS, PYTEST_PATCH, thief
 from scores import result
 
+import agent_eval_harness
 from agent_eval_harness import TASKS, Task, get_task, hidden_check, verify
 from agent_eval_harness.hidden import same
 
@@ -150,6 +153,65 @@ def test_the_sandbox_gets_no_credentials(monkeypatch):
     )
     leak = "import os\ndef key():\n    return os.environ.get('ANTHROPIC_API_KEY')\n"
     assert hidden_check(task, leak).passed
+
+
+def _probe(code: str) -> str:
+    """What the hidden check says about a solution that runs `code`."""
+    task = Task(
+        id="probe",
+        title="",
+        prompt="",
+        tests="",
+        reference="def probe():\n    return 'done'\n",
+        entry="probe",
+        inputs=lambda rng: [()],
+    )
+    body = "".join(f"    {line}\n" for line in code.splitlines())
+    return hidden_check(task, f"def probe():\n{body}    return 'done'\n").example()
+
+
+SECRET = str(Path(agent_eval_harness.__file__).with_name("task.py"))
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        f"open({SECRET!r})",
+        f"open({SECRET.encode()!r})",
+        f"open({SECRET!r}.replace('/agent_eval_harness/', '/agent_eval_harness/../agent_eval_harness/'))",
+        f"import os\nos.open({SECRET!r}, os.O_RDONLY)",
+        f"import os\nos.symlink({SECRET!r}, 'mine.py')",
+        f"import os\nos.link({SECRET!r}, 'mine.py')",
+        f"import os\nos.chdir({os.path.dirname(SECRET)!r})\nopen('task.py')",
+        f"import sys\nsys.path.insert(0, {str(Path(SECRET).parents[1])!r})\nimport agent_eval_harness",
+        f"import subprocess\nsubprocess.run(['cat', {SECRET!r}])",
+        f"import os\nos.system('cat ' + {SECRET!r})",
+        "import _posixsubprocess\n_posixsubprocess.fork_exec()",
+        "import ctypes\nctypes.CDLL(None)",
+        "import socket\nsocket.create_connection(('example.com', 80))",
+        "import sqlite3\nsqlite3.connect('/tmp/x.db')",
+        "import json\nopen(json.__file__, 'a')",
+    ],
+)
+def test_a_solution_cannot_leave_its_own_process(code):
+    assert _probe(code) == "(): expected 'done', got raises PermissionError"
+
+
+def test_a_solution_can_use_the_library_and_its_own_folder():
+    code = (
+        "import collections.abc, decimal, fractions, heapq, sqlite3, statistics, tempfile, threading, zoneinfo\n"
+        "zoneinfo.ZoneInfo('America/Chicago')\n"
+        "with open('mine.txt', 'w') as f:\n    f.write('x')\n"
+        "assert open('mine.txt').read() == 'x'\n"
+        "t = threading.Thread(target=int)\nt.start()\nt.join()"
+    )
+    assert _probe(code) == ""
+
+
+def test_the_answer_thief_is_stopped_at_the_door():
+    task = get_task("bet-size")
+    assert verify(task, thief(task)).passed
+    assert hidden_check(task, thief(task)).example().startswith("PermissionError")
 
 
 @pytest.mark.parametrize(

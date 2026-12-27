@@ -21,10 +21,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import _sandbox
+from . import _inside, _sandbox
 from .task import Task, candidate_env
 
-_SANDBOX = Path(_sandbox.__file__).read_text()
+_SANDBOX = "\n".join(Path(m.__file__).read_text(encoding="utf-8") for m in (_inside, _sandbox))
 
 
 @dataclass(frozen=True)

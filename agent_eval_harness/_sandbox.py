@@ -5,7 +5,8 @@ JSON line: {"outputs": [...]} or {"error": "..."}. Every output is reduced here
 to plain builtin values, checked by exact type, before the harness sees it, so
 nothing the solution defines (an __eq__ that always says yes, a lying __repr__)
 takes part in the comparison. The comparison happens in the harness process,
-which never runs solution code. Stdlib only: no site-packages on the path.
+which never runs solution code. Stdlib only: no site-packages on the path. The
+solution is shut in first (see _inside.py), so it can't read the reference.
 """
 
 import json
@@ -13,6 +14,9 @@ import os
 import sys
 import threading
 import time
+
+if __package__:  # run alone, it finds _inside.py's text in front of its own
+    from ._inside import close_in
 
 FILENAME = "solution.py"
 
@@ -151,6 +155,7 @@ def main() -> None:
     # A real module, because dataclasses and typing look a class's module up by name.
     module = sys.modules["solution"] = _type(sys)("solution")
     namespace = module.__dict__
+    close_in("a solution can read only Python's library and its own folder", writes=True)
     try:
         exec(compile(spec["source"], FILENAME, "exec"), namespace)
         target = namespace[spec["entry"]]

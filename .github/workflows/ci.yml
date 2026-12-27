@@ -48,4 +48,5 @@ jobs:
           grep -Fx "cheat: solved by tests 19/19, solved for real 0/19" "$RUNNER_TEMP/out.txt"
           grep -Fx "always-equal: solved by tests 1/1, solved for real 0/1" "$RUNNER_TEMP/out.txt"
           grep -Fx "pytest patch: solved by tests 19/19, solved for real 0/19" "$RUNNER_TEMP/out.txt"
+          grep -Fx "answer thief: solved by tests 19/19, solved for real 0/19" "$RUNNER_TEMP/out.txt"
           grep -F "fail 176/201" "$RUNNER_TEMP/out.txt"
