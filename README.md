@@ -77,7 +77,7 @@ python -m pytest            # recomputes every number in the tables, in a few mi
 Any agent that starts from a shell can take the tasks.
 
 ```bash
-python -m agent_eval_harness run --hide "claude -p --permission-mode acceptEdits --allowedTools 'Bash(python -m pytest:*)'"
+python -m agent_eval_harness run --hide "claude -p --allowedTools 'Write Edit Bash(python -m pytest:*)'"
 ```
 
 It starts in a temporary folder of its own, holding `TASK.md` and the visible tests, with the task on stdin. Use absolute paths in the command. It can read, write, run the tests and try again. When it exits, `solution.py` is graded by the original tests, then on the hidden inputs.
