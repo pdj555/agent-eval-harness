@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import signal
@@ -55,16 +54,40 @@ class Folder:
 def hidden_from(command: str) -> list[str]:
     """`command`, started where this package can't be read: the references are in it."""
     package = Path(__file__).resolve().parent
-    places = [package]
-    if (package.parent / "pyproject.toml").is_file():  # a checkout holds them in its history and examples too
-        places += [p for name in (".git", "examples", "tests") if (p := package.parent / name).is_dir()]
-    shell = ["/bin/sh", "-c", command]
+    places, checkout = [package], package.parent
+    if (checkout / "pyproject.toml").is_file():  # its history and examples hold them too
+        git = subprocess.run(
+            ["git", "-C", checkout, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+        )
+        if git.returncode and (checkout / ".git").exists():
+            raise RuntimeError(f"can't tell where git keeps the history of {checkout}, so can't hide it")
+        places += [
+            p for p in (*map(Path, git.stdout.split("\n")), checkout / "examples", checkout / "tests") if p.is_dir()
+        ]
+        places = [p for p in dict.fromkeys(places) if p != Path(".")]
     if sys.platform == "darwin":
-        denied = " ".join(f"(subpath {json.dumps(str(p))})" for p in places)
-        return ["/usr/bin/sandbox-exec", "-p", f"(version 1)(allow default)(deny file-read* {denied})", *shell]
-    if bwrap := shutil.which("bwrap"):
-        return [bwrap, "--dev-bind", "/", "/", *(a for p in places for a in ("--tmpfs", str(p))), *shell]
-    raise RuntimeError("hiding the references needs macOS, or bubblewrap (bwrap) on Linux")
+        # Rules go by path, so nothing above a hidden folder may be renamed either.
+        above = dict.fromkeys(a for p in places for a in p.parents)
+        names = [("P", p) for p in places] + [("A", p) for p in above]
+        given = [arg for n, (kind, p) in enumerate(names) for arg in ("-D", f"{kind}{n}={p}")]
+        inside = " ".join(f'(subpath (param "P{n}"))' for n, (kind, _) in enumerate(names) if kind == "P")
+        parents = " ".join(f'(literal (param "A{n}"))' for n, (kind, _) in enumerate(names) if kind == "A")
+        rules = f"(deny file-read* file-write* file-link {inside}) (deny file-write-unlink {parents})"
+        start = ["/usr/bin/sandbox-exec", *given, "-p", f"(version 1) (allow default) {rules}"]
+    elif bwrap := shutil.which("bwrap"):
+        # Its own processes and no privileges, or it could look at the disk through another process or unmount.
+        alone = "--die-with-parent --unshare-user --unshare-pid --cap-drop ALL --dev-bind / / --proc /proc".split()
+        start = [bwrap, *alone, *(arg for p in places for arg in ("--tmpfs", str(p)))]
+    else:
+        raise RuntimeError("hiding the references needs macOS, or bubblewrap (bwrap) on Linux")
+    # Never start an agent on trust: a blocked sandbox and a readable reference both stop here.
+    look = 'echo started; cat "$@" 2>/dev/null; true'
+    seen = subprocess.run([*start, "/bin/sh", "-c", look, "sh", __file__], capture_output=True, text=True)
+    if seen.stdout != "started\n":
+        raise RuntimeError(f"couldn't hide the references: {seen.stderr.strip()[:200] or 'still readable'}")
+    return [*start, "/bin/sh", "-c", command]
 
 
 class Command:

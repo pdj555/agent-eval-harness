@@ -166,6 +166,15 @@ def test_a_hidden_reference_cannot_be_copied(tmp_path):
     agent = f"'{sys.executable}' '{tmp_path}/copy.py' > solution.py"
     assert run_task(Command(agent), TASK).for_real
     assert not run_task(Command(agent, hide=True), TASK).by_tests
+    # Rules go by path, so moving or linking the package must fail too.
+    package, away = answer.parents[1], tmp_path / "away"
+    for get in (
+        f"mv '{package}' '{away}'",
+        f"ln '{answer}' '{away}'",
+        f"mv '{package.parent}' '{package.parent}-away'",
+    ):
+        assert not run_task(Command(f"{get}; {agent}", hide=True), TASK).by_tests
+        assert answer.is_file() and not away.exists()
     assert run_task(
         Command(f"'{sys.executable}' -m pytest --version && {_agent(tmp_path, TASK.reference)}", hide=True), TASK
     ).for_real
