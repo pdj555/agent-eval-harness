@@ -28,10 +28,10 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import combinations
 from pathlib import Path
 
-from . import _servers
+from . import _inside, _servers
 from .task import candidate_env
 
-_SERVERS = Path(_servers.__file__).read_text(encoding="utf-8")
+_SERVERS = "\n".join(Path(m.__file__).read_text(encoding="utf-8") for m in (_inside, _servers))
 
 TICK = 10  # ms, like every other time here
 TROUBLE = 10_000

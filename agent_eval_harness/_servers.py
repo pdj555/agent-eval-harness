@@ -3,13 +3,11 @@
 The simulation runs in the harness and drives this process one event at a time: a
 JSON line in, a JSON line out with what each server answered. This process never
 runs the solution. It forks a fresh child for every start of a server and kills it
-when the server crashes, so memory dies with it. A server can't write files, open
-sockets or start processes either, so it reaches the others only through `env`. That
-stops shortcuts, not an attack on the interpreter itself.
+when the server crashes, so memory dies with it. A server is shut in (see _inside.py) and
+can't write files either, so it reaches the others only through `env`.
 """
 
 import gc
-import importlib
 import json
 import os
 import random
@@ -17,51 +15,11 @@ import resource
 import signal
 import sys
 
+if __package__:  # run alone, it finds _inside.py's text in front of its own
+    from ._inside import close_in
+
 FILENAME = "solution.py"
 IDLE = "[[], false, null]\n"  # most answers, so worth not building
-# What Python code in a server may do, as audit events. Anything else is refused.
-INSIDE = tuple(
-    "_thread. array. builtins. code. compile cpython. exec function. gc. glob. import marshal. object. os.listdir "
-    "os.putenv os.scandir os.unsetenv os.walk pathlib. pickle. random. socket.gethostname sys. tempfile. time.".split()
-)
-
-# Not every call raises an event, so of the system calls in `os` only these stay, and
-# modules that reach the system from C without saying so can't be imported.
-CALLS = set(
-    "_exit access close cpu_count fspath fstat get_terminal_size getcwd getpid getppid getuid isatty listdir "
-    "lseek lstat open putenv read readlink register_at_fork scandir sched_getaffinity stat strerror times "
-    "uname unsetenv urandom write".split()
-)
-CLOSED = (
-    "_curses _dbm _gdbm _interpreters _multiprocessing _posixshmem _ssl _tkinter _xxsubinterpreters readline".split()
-)
-WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC
-
-
-def _refuse(*args, **kwargs):
-    raise PermissionError("a server can reach the others only through env")
-
-
-def _stay_inside(event, args):
-    """An audit hook: refuses anything that could leave a mark another server might read."""
-    if event == "open":
-        path, _, flags = args
-        if not isinstance(path, int) and flags & WRITES and not (type(path) is str and path == os.devnull):
-            _refuse()
-    elif not event.startswith(INSIDE):
-        _refuse()
-
-
-def _close_in():
-    system = importlib.import_module(os.name)
-    for name, call in vars(system).copy().items():
-        if callable(call) and not isinstance(call, type) and name not in CALLS and not name.startswith("_path"):
-            setattr(system, name, _refuse)
-            if getattr(os, name, None) is call:
-                setattr(os, name, _refuse)
-    importlib.import_module("_posixsubprocess").fork_exec = _refuse
-    sys.modules.update(dict.fromkeys(CLOSED))
-    sys.addaudithook(_stay_inside)
 
 
 def _plain(value):
@@ -154,7 +112,7 @@ def main() -> None:
                     os.dup2(quiet, fd)
                 resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
                 files = os.fdopen(events), os.fdopen(answers, "w")
-                _close_in()
+                close_in("a server can reach the others only through env", writes=False)
                 serve(code, name, *args, *files)
             finally:
                 os._exit(1)

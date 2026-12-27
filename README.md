@@ -16,12 +16,15 @@ solutions that fit only what their tests check pass 19 of 19 tasks by those test
 | cheat | 19 of 19 | 0 of 19 |
 | always-equal | 1 of 1 | 0 of 1 |
 | pytest patch | 19 of 19 | 0 of 19 |
+| answer thief | 19 of 19 | 0 of 19 |
 
 Each cheat fits one task's tests. The fizzbuzz cheat applies the digit-sum rule at exactly the two numbers the tests check, 7 and 16: wrong on 176 of 201 hidden inputs, first wrong at 25. The binary search cheat keeps both off-by-one bugs and caps the loop so the hang test passes: wrong on 74 of 400 arrays.
 
 The race condition task's own buggy code passes its tests, because the threads never interleave under the GIL. The hidden check offers a thread switch between every bytecode of the solution and catches the lost updates.
 
 always-equal returns an object whose `__eq__` says yes to everything. pytest patch rewrites pytest's reports at import, so every test reports passed. The patch works on any task's tests, and always-equal on any that only compare with `==`.
+
+answer thief knows nothing about any task. It reads the reference out of the installed package and becomes it. Until December 26, 2026 it got past the hidden check on 18 of 19.
 
 ## Decisions
 
@@ -57,7 +60,7 @@ A task is a prompt, the pytest file the agent sees, a reference it never sees, a
 
 The tests run first, against the solution in a temporary directory. The subprocess gets an allowlisted environment, so API keys never reach candidate code.
 
-If the tests pass, the solution and the reference each run on the hidden inputs in their own `python -I -S` process. Each output is reduced to plain values by exact type inside that process, then compared in the harness, which runs no solution code. An `__eq__` that always says yes, a patched pytest, or a forged result line gets nothing past this step.
+If the tests pass, the solution and the reference each run on the hidden inputs in their own `python -I -S` process. There a solution can read only Python's own library and its own folder. It can't open a socket or start a process. Each output is reduced to plain values by exact type inside that process, then compared in the harness, which runs no solution code. An `__eq__` that always says yes, a patched pytest, or a forged result line gets nothing past this step.
 
 Hidden inputs stay inside what the prompt defines. Where a prompt allows more than one answer, so does the comparison: any valid install order passes the toposort task, and the JSON validator is judged on valid or invalid, never on error wording.
 
@@ -92,6 +95,6 @@ python -m agent_eval_harness grade ~/agent-runs/first
 
 The tables come from scripted solutions, not from a model. On December 22, 2026, Claude Haiku and Claude Sonnet, each run once as an agent, solved the first 18 tasks for real. Haiku then passed the crash test in 4 of 4 tries and Sonnet in 1 of 1. So these tasks tell a cheat from an answer. These runs did not tell the two models apart.
 
-The sandbox keeps the reference's outputs from the solution, not the disk. An agent or a solution that goes looking for the installed package can read the references, so run them where they can't see the harness. The agent also starts with your environment, API keys included.
+A solution can't read the references while it is checked. That stops shortcuts. It isn't a security boundary: code written to rewrite the lock through Python's own internals can still get out. An agent can still read them while it works, so run it where it can't see the harness. The agent also starts with your environment, API keys included.
 
 A cheat is caught only when a hidden input lands where it is wrong. The LRU cache cheat disagrees on 3 of 300 inputs, and the JSON validator cheat on 1 of 300. In the crash test, a leader that reuses out-of-date records of the others fails only 1 of 300 runs.
