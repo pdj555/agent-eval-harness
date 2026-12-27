@@ -31,7 +31,8 @@ CLOSED = (
 def close_in(why, writes):
     """From here on, refuse everything else, saying why. `writes`: whether its own folder can be written to."""
     # The hook uses only these. A solution can rebind a builtin or a global, but not a closure's own names.
-    kind, integer, text, raw, denied, allowed = type, int, str, bytes, PermissionError, INSIDE
+    kind, integer, text, raw, allowed = type, int, str, bytes, INSIDE
+    denied, missing, plain = PermissionError, ModuleNotFoundError, type(sys.implementation)
     null, sep, box = os.devnull, os.sep, os.getcwd() + os.sep
     changes = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC
     library = (*(p + sep for p in sys.path if p), "/usr/share/zoneinfo/", "/dev/urandom")
@@ -42,6 +43,8 @@ def close_in(why, writes):
 
     def in_library(path):
         # Installed packages can sit inside the library's folder, and this one may be there.
+        if kind(path) is not text or ".." in path:  # a subclass could answer for itself
+            return False
         return path.startswith(library) and "-packages" not in path.lower()
 
     def may_open(path, flags):
@@ -64,7 +67,9 @@ def close_in(why, writes):
             path = args[0]
             ok = may_open(path + sep if kind(path) is text else path, 0)
         elif event == "import":  # a fresh copy of a shut module would have its calls back
-            ok = args[0] not in shut and (not args[1] or in_library(args[1]))
+            if kind(args[0]) is not text or args[0] in shut:
+                raise missing(why)  # what the library expects of a module that isn't there
+            ok = args[1] is None or in_library(args[1])
         else:
             ok = event.startswith(allowed)
         if not ok:
@@ -84,7 +89,12 @@ def close_in(why, writes):
         return refuse() if dir_fd is not None else opens(path, flags, mode)
 
     system.open = os.open = open_here
-    loader.create_builtin = lambda spec: refuse() if spec.name in shut else builtin(spec)
+
+    def create_here(spec):
+        name = spec.name  # read once: a spec could give another name the next time
+        return refuse() if kind(name) is not text or name in shut else builtin(plain(name=name))
+
+    loader.create_builtin = create_here
     sys.modules.update(dict.fromkeys(CLOSED))
     sys.dont_write_bytecode = True
     sys.addaudithook(stay_inside)

@@ -196,6 +196,11 @@ SECRET = str(Path(agent_eval_harness.__file__).with_name("task.py"))
         "import sys\ndel sys.modules['posix']\nimport posix",
         "import _imp, importlib.machinery as m\n_imp.create_builtin(m.ModuleSpec('posix', None))",
         "import sys\ndel sys.modules['_imp']\nimport _imp",
+        "class Name(str):\n    __hash__ = lambda self: 0\n__import__(Name('posix'))",
+        "import _imp\nclass Spec:\n    names = ['json', 'posix']\n    name = property(lambda self: self.names.pop(0))\n"
+        "if _imp.create_builtin(Spec()) is None:\n    raise PermissionError('it got nothing')",
+        "import _imp, importlib.machinery as m\nclass Path(str):\n    startswith = lambda *a: True\n"
+        "_imp.create_dynamic(m.ModuleSpec('x', None, origin=Path('/tmp/x.so')))",
         "import os\nos.open('os.py', os.O_RDONLY, dir_fd=os.open(os.path.dirname(os.__file__) + '/', os.O_RDONLY))",
         "import os\nos.readlink('/etc/localtime')",
         f"import os\nos.listdir({os.path.dirname(SECRET)!r})",
