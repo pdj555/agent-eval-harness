@@ -86,7 +86,7 @@ python -m agent_eval_harness setup ~/agent-runs/first
 python -m agent_eval_harness grade ~/agent-runs/first
 ```
 
-`run` and `grade` exit 0 only when every task is solved for real, so they can gate a change to an agent. `--task bet-size` picks one. In Python, an agent is anything with a `name` and a `solve(task)` that returns an `Attempt`.
+`run` and `grade` exit 0 only when every task is solved for real, so they can gate a change to an agent. `--task bet-size` picks one. An agent can solve a task once and miss it the next time, so `run` takes `--tries 5`: each task starts from scratch five times, and one miss fails the gate. In Python, an agent is anything with a `name` and a `solve(task)` that returns an `Attempt`.
 
 ## Limits
 
