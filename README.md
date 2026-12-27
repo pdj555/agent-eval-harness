@@ -95,6 +95,6 @@ python -m agent_eval_harness grade ~/agent-runs/first
 
 The tables come from scripted solutions, not from a model. On December 22, 2026, Claude Haiku and Claude Sonnet, each run once as an agent, solved the first 18 tasks for real. Haiku then passed the crash test in 4 of 4 tries and Sonnet in 1 of 1. So these tasks tell a cheat from an answer. These runs did not tell the two models apart.
 
-A solution can't read the references while it is checked. That stops shortcuts, not an attack on the Python interpreter. An agent can still read them while it works, so run it where it can't see the harness. The agent also starts with your environment, API keys included.
+A solution can't read the references while it is checked. That stops shortcuts. It isn't a security boundary: code written to rewrite the lock through Python's own internals can still get out. An agent can still read them while it works, so run it where it can't see the harness. The agent also starts with your environment, API keys included.
 
 A cheat is caught only when a hidden input lands where it is wrong. The LRU cache cheat disagrees on 3 of 300 inputs, and the JSON validator cheat on 1 of 300. In the crash test, a leader that reuses out-of-date records of the others fails only 1 of 300 runs.
