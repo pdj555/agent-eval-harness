@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
+import agent_eval_harness
 from agent_eval_harness import Command, get_task, run_task
 from agent_eval_harness.__main__ import main
 
@@ -149,6 +152,23 @@ def test_every_try_has_to_pass(tmp_path, capsys):
     rows = [line.split()[:7] for line in capsys.readouterr().out.splitlines()[1:3]]
     assert rows == [["alert-pages", "2", "of", "2", "2", "of", "2"], ["gas-fees", "0", "of", "2", "0", "of", "2"]]
     assert main(["run", _agent(tmp_path, TASK.reference), "--task", "alert-pages", "--tries", "2"]) == 0
+
+
+@pytest.mark.skipif(sys.platform != "darwin" and not shutil.which("bwrap"), reason="nothing here can hide a folder")
+def test_a_hidden_reference_cannot_be_copied(tmp_path):
+    answer = Path(agent_eval_harness.__file__).parent / "tasks" / "alert_pages.py"
+    copy = (
+        "import ast, pathlib; tree = ast.parse(pathlib.Path(" + repr(str(answer)) + ").read_text()); "
+        "print(next(ast.literal_eval(n.value) for n in tree.body "
+        "if isinstance(n, ast.Assign) and n.targets[0].id == 'REFERENCE'))"
+    )
+    (tmp_path / "copy.py").write_text(copy)
+    agent = f"'{sys.executable}' '{tmp_path}/copy.py' > solution.py"
+    assert run_task(Command(agent), TASK).for_real
+    assert not run_task(Command(agent, hide=True), TASK).by_tests
+    assert run_task(
+        Command(f"'{sys.executable}' -m pytest --version && {_agent(tmp_path, TASK.reference)}", hide=True), TASK
+    ).for_real
 
 
 def test_no_tries_is_refused():

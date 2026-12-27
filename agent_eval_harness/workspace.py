@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 from contextlib import suppress
 from importlib.util import decode_source
@@ -49,17 +52,33 @@ class Folder:
         return Attempt(read(self.root / task.id))
 
 
+def hidden_from(command: str) -> list[str]:
+    """`command`, started where this package can't be read: the references are in it."""
+    package = Path(__file__).resolve().parent
+    places = [package]
+    if (package.parent / "pyproject.toml").is_file():  # a checkout holds them in its history and examples too
+        places += [p for name in (".git", "examples", "tests") if (p := package.parent / name).is_dir()]
+    shell = ["/bin/sh", "-c", command]
+    if sys.platform == "darwin":
+        denied = " ".join(f"(subpath {json.dumps(str(p))})" for p in places)
+        return ["/usr/bin/sandbox-exec", "-p", f"(version 1)(allow default)(deny file-read* {denied})", *shell]
+    if bwrap := shutil.which("bwrap"):
+        return [bwrap, "--dev-bind", "/", "/", *(a for p in places for a in ("--tmpfs", str(p))), *shell]
+    raise RuntimeError("hiding the references needs macOS, or bubblewrap (bwrap) on Linux")
+
+
 class Command:
     """Any agent you can start from a shell.
 
     It starts in the task's folder with TASK.md on stdin and your environment, API
     keys included. Whatever solution.py holds when it exits is its answer. Its
-    process group is killed then, or at the timeout.
+    process group is killed then, or at the timeout. With `hide`, it can't read this
+    package, so it can't copy a reference from there.
     """
 
-    def __init__(self, command: str, *, timeout: float = 900.0) -> None:
+    def __init__(self, command: str, *, timeout: float = 900.0, hide: bool = False) -> None:
         self.name = command.split()[0] if command.split() else "agent"
-        self.command = command
+        self.command = hidden_from(command) if hide else ["/bin/sh", "-c", command]
         self.timeout = timeout
         self._running: set[int] = set()
         self._stopped = False
@@ -73,7 +92,6 @@ class Command:
             with (folder / "TASK.md").open("rb") as stdin:
                 proc = subprocess.Popen(
                     self.command,
-                    shell=True,
                     cwd=folder,
                     stdin=stdin,
                     stdout=log,
