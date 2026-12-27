@@ -70,6 +70,7 @@ def close_in(why, writes):
         if not ok:
             refuse()
 
+    importlib.import_module("_posixsubprocess").fork_exec = refuse
     system = importlib.import_module(os.name)
     for name, call in vars(system).copy().items():
         if callable(call) and not isinstance(call, type) and name not in CALLS and not name.startswith("_path"):
@@ -84,7 +85,6 @@ def close_in(why, writes):
 
     system.open = os.open = open_here
     loader.create_builtin = lambda spec: refuse() if spec.name in shut else builtin(spec)
-    importlib.import_module("_posixsubprocess").fork_exec = refuse
     sys.modules.update(dict.fromkeys(CLOSED))
     sys.dont_write_bytecode = True
     sys.addaudithook(stay_inside)
