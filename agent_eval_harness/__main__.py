@@ -68,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--jobs", type=int, default=4, help="tasks at a time (default 4)")
     run.add_argument("--timeout", type=_seconds, default=900, help="seconds per task (default 900)")
     run.add_argument("--tries", type=_count, default=1, help="times to run each task, from scratch (default 1)")
+    run.add_argument("--hide", action="store_true", help="start the agent where it can't read the references")
     setup = commands.add_parser("setup", help="write one folder per task")
     grade = commands.add_parser("grade", help="grade the solution.py in each folder")
     for p in (setup, grade):
@@ -91,7 +92,10 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"{args.folder} has no folder for {', '.join(missing)}")
         with ThreadPoolExecutor(4) as pool:
             return report(pool.map(partial(run_task, workspace.Folder(args.folder)), tasks))
-    agent = workspace.Command(args.command, timeout=args.timeout)
+    try:
+        agent = workspace.Command(args.command, timeout=args.timeout, hide=args.hide)
+    except RuntimeError as exc:
+        parser.error(str(exc))
     pool = ThreadPoolExecutor(max(1, args.jobs))
     try:
         again = [task for task in tasks for _ in range(args.tries)]

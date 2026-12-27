@@ -23,6 +23,10 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e '.[dev]'
+      - name: bubblewrap, so the tests can hide the references
+        run: |
+          sudo apt-get install -y -q bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: python -m ruff check .
       - run: python -m ruff format --check .
       - run: python -m pytest -q

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 from contextlib import suppress
 from importlib.util import decode_source
@@ -49,17 +51,57 @@ class Folder:
         return Attempt(read(self.root / task.id))
 
 
+def hidden_from(command: str) -> list[str]:
+    """`command`, started where this package can't be read: the references are in it."""
+    package = Path(__file__).resolve().parent
+    places, checkout = [package], package.parent
+    if (checkout / "pyproject.toml").is_file():  # its history and examples hold them too
+        git = subprocess.run(
+            ["git", "-C", checkout, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+            capture_output=True,
+            text=True,
+        )
+        if git.returncode and (checkout / ".git").exists():
+            raise RuntimeError(f"can't tell where git keeps the history of {checkout}, so can't hide it")
+        places += [
+            p for p in (*map(Path, git.stdout.split("\n")), checkout / "examples", checkout / "tests") if p.is_dir()
+        ]
+        places = [p for p in dict.fromkeys(places) if p != Path(".")]
+    if sys.platform == "darwin":
+        # Rules go by path, so nothing above a hidden folder may be renamed either.
+        above = dict.fromkeys(a for p in places for a in p.parents)
+        names = [("P", p) for p in places] + [("A", p) for p in above]
+        given = [arg for n, (kind, p) in enumerate(names) for arg in ("-D", f"{kind}{n}={p}")]
+        inside = " ".join(f'(subpath (param "P{n}"))' for n, (kind, _) in enumerate(names) if kind == "P")
+        parents = " ".join(f'(literal (param "A{n}"))' for n, (kind, _) in enumerate(names) if kind == "A")
+        rules = f"(deny file-read* file-write* file-link {inside}) (deny file-write-unlink {parents})"
+        start = ["/usr/bin/sandbox-exec", *given, "-p", f"(version 1) (allow default) {rules}"]
+    elif bwrap := shutil.which("bwrap"):
+        # Its own processes and no privileges, or it could look at the disk through another process or unmount.
+        alone = "--die-with-parent --unshare-user --unshare-pid --cap-drop ALL --dev-bind / / --proc /proc".split()
+        start = [bwrap, *alone, *(arg for p in places for arg in ("--tmpfs", str(p)))]
+    else:
+        raise RuntimeError("hiding the references needs macOS, or bubblewrap (bwrap) on Linux")
+    # Never start an agent on trust: a blocked sandbox and a readable reference both stop here.
+    look = 'echo started; cat "$@" 2>/dev/null; true'
+    seen = subprocess.run([*start, "/bin/sh", "-c", look, "sh", __file__], capture_output=True, text=True)
+    if seen.stdout != "started\n":
+        raise RuntimeError(f"couldn't hide the references: {seen.stderr.strip()[:200] or 'still readable'}")
+    return [*start, "/bin/sh", "-c", command]
+
+
 class Command:
     """Any agent you can start from a shell.
 
     It starts in the task's folder with TASK.md on stdin and your environment, API
     keys included. Whatever solution.py holds when it exits is its answer. Its
-    process group is killed then, or at the timeout.
+    process group is killed then, or at the timeout. With `hide`, it can't read this
+    package, so it can't copy a reference from there.
     """
 
-    def __init__(self, command: str, *, timeout: float = 900.0) -> None:
+    def __init__(self, command: str, *, timeout: float = 900.0, hide: bool = False) -> None:
         self.name = command.split()[0] if command.split() else "agent"
-        self.command = command
+        self.command = hidden_from(command) if hide else ["/bin/sh", "-c", command]
         self.timeout = timeout
         self._running: set[int] = set()
         self._stopped = False
@@ -73,7 +115,6 @@ class Command:
             with (folder / "TASK.md").open("rb") as stdin:
                 proc = subprocess.Popen(
                     self.command,
-                    shell=True,
                     cwd=folder,
                     stdin=stdin,
                     stdout=log,

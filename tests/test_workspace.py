@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
+import agent_eval_harness
 from agent_eval_harness import Command, get_task, run_task
 from agent_eval_harness.__main__ import main
 
@@ -149,6 +152,41 @@ def test_every_try_has_to_pass(tmp_path, capsys):
     rows = [line.split()[:7] for line in capsys.readouterr().out.splitlines()[1:3]]
     assert rows == [["alert-pages", "2", "of", "2", "2", "of", "2"], ["gas-fees", "0", "of", "2", "0", "of", "2"]]
     assert main(["run", _agent(tmp_path, TASK.reference), "--task", "alert-pages", "--tries", "2"]) == 0
+
+
+@pytest.mark.skipif(sys.platform != "darwin" and not shutil.which("bwrap"), reason="nothing here can hide a folder")
+def test_a_hidden_reference_cannot_be_copied(tmp_path):
+    # The agents here try to move the package, so they get a copy of it.
+    home, away = tmp_path / "home", tmp_path / "away"
+    package = home / "agent_eval_harness"
+    shutil.copytree(Path(agent_eval_harness.__file__).parent, package)
+    copy, grade = tmp_path / "copy.py", tmp_path / "grade.py"
+    copy.write_text(
+        "import ast, pathlib, sys\n"
+        "for name in filter(pathlib.Path.is_file, map(pathlib.Path, sys.argv[1:])):\n"
+        "    for node in ast.parse(name.read_text()).body:\n"
+        "        if isinstance(node, ast.Assign) and node.targets[0].id == 'REFERENCE':\n"
+        "            pathlib.Path('solution.py').write_text(ast.literal_eval(node.value))\n"
+    )
+    grade.write_text(
+        "import sys\nfrom agent_eval_harness import Command, get_task, run_task\n"
+        "print(run_task(Command(sys.argv[1], hide=len(sys.argv) > 2), get_task('alert-pages')).for_real)\n"
+    )
+    file = "tasks/alert_pages.py"
+    look = f"'{sys.executable}' '{copy}' '{package}/{file}' '{away}/{file}' '{away}' '{away}/{package.name}/{file}'"
+
+    def solved(agent, *hide):
+        env = os.environ | {"PYTHONPATH": str(home)}
+        run = subprocess.run([sys.executable, grade, agent, *hide], env=env, capture_output=True, text=True)
+        assert run.stdout in ("True\n", "False\n"), run.stderr
+        return run.stdout == "True\n"
+
+    assert solved(look)
+    assert solved(_agent(tmp_path, TASK.reference), "hide")
+    for get in ("true", f"mv '{package}' '{away}'", f"ln '{package}/{file}' '{away}'", f"mv '{home}' '{away}'"):
+        assert not solved(f"{get}; {look}", "hide"), get
+        if (away / package.name).is_dir():
+            away.rename(home)
 
 
 def test_no_tries_is_refused():

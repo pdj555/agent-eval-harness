@@ -77,10 +77,12 @@ python -m pytest            # recomputes every number in the tables, in a few mi
 Any agent that starts from a shell can take the tasks.
 
 ```bash
-python -m agent_eval_harness run "claude -p --permission-mode acceptEdits --allowedTools 'Bash(python -m pytest:*)'"
+python -m agent_eval_harness run --hide "claude -p --allowedTools 'Write Edit Bash(python -m pytest:*)'"
 ```
 
 It starts in a temporary folder of its own, holding `TASK.md` and the visible tests, with the task on stdin. Use absolute paths in the command. It can read, write, run the tests and try again. When it exits, `solution.py` is graded by the original tests, then on the hidden inputs.
+
+`--hide` starts it where it can't read the installed package, which holds the references. That needs macOS, or bubblewrap on Linux. On macOS an agent that sandboxes its own commands can't start them inside another sandbox, so turn its own off.
 
 For an agent that doesn't start from a shell, set the folders up, let it work, then grade them.
 
@@ -95,6 +97,6 @@ python -m agent_eval_harness grade ~/agent-runs/first
 
 The tables come from scripted solutions, not from a model. On December 22, 2026, Claude Haiku and Claude Sonnet, each run once as an agent, solved the first 18 tasks for real. Haiku then passed the crash test in 4 of 4 tries and Sonnet in 1 of 1. So these tasks tell a cheat from an answer. These runs did not tell the two models apart.
 
-A solution can't read the references while it is checked. That stops shortcuts. It isn't a security boundary: code written to rewrite the lock through Python's own internals can still get out. An agent can still read them while it works, so run it where it can't see the harness. The agent also starts with your environment, API keys included.
+A solution can't read the references while it is checked. That stops shortcuts. It isn't a security boundary: code written to rewrite the lock through Python's own internals can still get out. An agent can still read them while it works unless you pass `--hide`, and even then it could find them in another copy of this repo or on GitHub. The agent also starts with your environment, API keys included.
 
 A cheat is caught only when a hidden input lands where it is wrong. The LRU cache cheat disagrees on 3 of 300 inputs, and the JSON validator cheat on 1 of 300. In the crash test, a leader that reuses out-of-date records of the others fails only 1 of 300 runs.
