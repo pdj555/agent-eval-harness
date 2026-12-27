@@ -137,7 +137,7 @@ def test_one_try_can_pass_an_agent_that_more_tries_fail(tmp_path, capsys):
     assert main(["run", agent, *only]) == 0  # lucky
     (tmp_path / "tried").rmdir()
     capsys.readouterr()
-    assert main(["run", agent, *only, "--tries", "3"]) == 1
+    assert main(["run", agent, *only, "--tries", "3", "--jobs", "1"]) == 1  # one at a time, so only one is first
     row, summary = capsys.readouterr().out.splitlines()[1::2]
     assert row.split()[:7] == ["alert-pages", "3", "of", "3", "1", "of", "3"] and "expected" in row
     assert summary == "solved for real on every try 0/1, on 1 of 3 tries in all"
