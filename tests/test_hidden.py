@@ -191,10 +191,21 @@ SECRET = str(Path(agent_eval_harness.__file__).with_name("task.py"))
         "import socket\nsocket.create_connection(('example.com', 80))",
         "import sqlite3\nsqlite3.connect('/tmp/x.db')",
         "import json\nopen(json.__file__, 'a')",
+        f"import builtins\nbuiltins.type = lambda x: int\nopen({SECRET!r})",
+        "import __main__\n__main__.INSIDE = ('',)\nimport ctypes\nctypes.CDLL(None)",
+        "import sys\ndel sys.modules['posix']\nimport posix",
+        "import _imp, importlib.machinery as m\n_imp.create_builtin(m.ModuleSpec('posix', None))",
+        "import sys\ndel sys.modules['_imp']\nimport _imp",
+        "import os\nos.open('os.py', os.O_RDONLY, dir_fd=os.open(os.path.dirname(os.__file__) + '/', os.O_RDONLY))",
+        "import os\nos.readlink('/etc/localtime')",
+        f"import os\nos.listdir({os.path.dirname(SECRET)!r})",
+        "import _imp, importlib.machinery as m\n_imp.create_dynamic(m.ModuleSpec('x', None, origin='/tmp/x.so'))",
     ],
 )
 def test_a_solution_cannot_leave_its_own_process(code):
-    assert _probe(code) == "(): expected 'done', got raises PermissionError"
+    # An import finds nothing in a folder it isn't let into, so it fails in its own way.
+    refused = ("raises PermissionError", "raises ModuleNotFoundError")
+    assert _probe(code).removeprefix("(): expected 'done', got ") in refused
 
 
 def test_a_solution_can_use_the_library_and_its_own_folder():

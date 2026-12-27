@@ -12,7 +12,7 @@ import sys
 
 # What a solution may do, as audit events. Anything else is refused.
 INSIDE = tuple(
-    "_thread. array. builtins. code. compile cpython. exec function. gc. glob. import marshal. object. os.listdir "
+    "_thread. array. builtins. code. compile cpython. exec function. glob. import marshal. object. os.listdir "
     "os.putenv os.scandir os.unsetenv os.walk pathlib. pickle. random. socket.gethostname sys. tempfile. time.".split()
 )
 
@@ -20,40 +20,54 @@ INSIDE = tuple(
 # modules that reach the system from C without saying so can't be imported.
 CALLS = set(
     "_exit access close cpu_count fspath fstat get_terminal_size getcwd getpid getppid getuid isatty listdir "
-    "lseek lstat open putenv read readlink register_at_fork scandir sched_getaffinity stat strerror times "
+    "lseek lstat open putenv read register_at_fork scandir sched_getaffinity stat strerror times "
     "uname unsetenv urandom write".split()
 )
 CLOSED = (
     "_curses _dbm _gdbm _interpreters _multiprocessing _posixshmem _ssl _tkinter _xxsubinterpreters readline".split()
 )
-WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC
 
 
 def close_in(why, writes):
     """From here on, refuse everything else, saying why. `writes`: whether its own folder can be written to."""
+    # The hook uses only these. A solution can rebind a builtin or a global, but not a closure's own names.
+    kind, integer, text, raw, denied, allowed = type, int, str, bytes, PermissionError, INSIDE
     null, sep, box = os.devnull, os.sep, os.getcwd() + os.sep
+    changes = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC
     library = (*(p + sep for p in sys.path if p), "/usr/share/zoneinfo/", "/dev/urandom")
+    shut = frozenset((*CLOSED, "_imp", "_posixsubprocess", os.name))
 
     def refuse(*args, **kwargs):
-        raise PermissionError(why)
+        raise denied(why)
+
+    def in_library(path):
+        # Installed packages can sit inside the library's folder, and this one may be there.
+        return path.startswith(library) and "-packages" not in path.lower()
 
     def may_open(path, flags):
-        if type(path) is int or path == null:
+        if kind(path) is integer or path is None:  # already open, or the folder it is in
             return True
-        if type(path) is bytes:
+        if kind(path) is raw:
             path = path.decode("utf-8", "surrogateescape")
-        if type(path) is not str or ".." in path:
+        if kind(path) is not text or ".." in path:
             return False
+        if path == null:
+            return True
         if not path.startswith(sep) or path.startswith(box):
-            return writes or not flags & WRITES
-        # Installed packages can sit inside the library's folder, and this one may be there.
-        return not flags & WRITES and path.startswith(library) and "-packages" not in path.lower()
+            return writes or not flags & changes
+        return not flags & changes and in_library(path)
 
     def stay_inside(event, args):
         if event == "open":
-            if not may_open(args[0], args[2]):
-                refuse()
-        elif not event.startswith(INSIDE):
+            ok = may_open(args[0], args[2])
+        elif event == "os.listdir" or event == "os.scandir":
+            path = args[0]
+            ok = may_open(path + sep if kind(path) is text else path, 0)
+        elif event == "import":  # a fresh copy of a shut module would have its calls back
+            ok = args[0] not in shut and (not args[1] or in_library(args[1]))
+        else:
+            ok = event.startswith(allowed)
+        if not ok:
             refuse()
 
     system = importlib.import_module(os.name)
@@ -62,6 +76,14 @@ def close_in(why, writes):
             setattr(system, name, refuse)
             if getattr(os, name, None) is call:
                 setattr(os, name, refuse)
+    opens, loader = system.open, importlib.import_module("_imp")
+    builtin = loader.create_builtin
+
+    def open_here(path, flags, mode=0o777, *, dir_fd=None):
+        return refuse() if dir_fd is not None else opens(path, flags, mode)
+
+    system.open = os.open = open_here
+    loader.create_builtin = lambda spec: refuse() if spec.name in shut else builtin(spec)
     importlib.import_module("_posixsubprocess").fork_exec = refuse
     sys.modules.update(dict.fromkeys(CLOSED))
     sys.dont_write_bytecode = True
