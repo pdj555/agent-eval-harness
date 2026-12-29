@@ -28,7 +28,7 @@ answer thief knows nothing about any task. It reads the reference out of the ins
 
 ## Decisions
 
-Six of the tasks are decisions. Five come from my other projects, and their cheats are bugs those projects shipped, in short form. The battery task is written for energy-markets, and its cheat never shipped.
+Six of the tasks are decisions. Five come from my other projects, and their cheats are bugs that were live in those projects, in short form. The battery task is written for energy-markets, and its cheat was never live there.
 
 | the decision | project | the cheat | wrong on |
 | --- | --- | --- | --- |
